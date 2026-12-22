@@ -113,6 +113,9 @@ class AutoSelectionActivity : AppCompatActivity() {
     private fun selectWeekday(weekday: Int) {
         selectedWeekday = weekday
         selectedDate = dateForWeekday(weekday)
+        scheduleDate = selectedDate
+        currentItems = emptyList()
+        adapter.submit(scheduleDate, currentItems)
         renderDayChips()
         loadScheduleFor(selectedDate)
     }
@@ -136,6 +139,7 @@ class AutoSelectionActivity : AppCompatActivity() {
             }.onFailure { error ->
                 if (handleAuthError(prefs, error)) return@onFailure
                 if (selectedDate != date) return@onFailure
+                scheduleDate = date
                 currentItems = emptyList()
                 adapter.submit(date, emptyList())
                 rcItems.visibility = View.GONE
@@ -152,15 +156,16 @@ class AutoSelectionActivity : AppCompatActivity() {
         renderSelectedIds()
         renderSummary()
         adapter.submit(scheduleDate, currentItems)
+        rescheduleIfAuto()
     }
 
     private fun toggleSession(item: ScheduleItem, date: String) {
         val session = ScheduleLogic.sessionKey(date, item) ?: return
         val sessions = prefs.selectedSessions
         prefs.selectedSessions = if (session in sessions) sessions - session else sessions + session
-        renderSelectedSessions()
         renderSummary()
         adapter.submit(scheduleDate, currentItems)
+        rescheduleIfAuto()
     }
 
     private fun addManualClassId() {
@@ -171,6 +176,7 @@ class AutoSelectionActivity : AppCompatActivity() {
         renderSelectedIds()
         renderSummary()
         adapter.submit(scheduleDate, currentItems)
+        rescheduleIfAuto()
     }
 
     private fun renderSelectedIds() {
@@ -197,6 +203,7 @@ class AutoSelectionActivity : AppCompatActivity() {
                     renderSelectedIds()
                     renderSummary()
                     adapter.submit(scheduleDate, currentItems)
+                    rescheduleIfAuto()
                 }
             }
             row.addView(label)
@@ -225,11 +232,23 @@ class AutoSelectionActivity : AppCompatActivity() {
     }
 
     private fun selectAllForDay() {
-        prefs.selectedClassIds = prefs.selectedClassIds + currentItems.map { it.idkelas }.filter { it.isNotBlank() }
         prefs.selectedSessions = prefs.selectedSessions + currentItems.mapNotNull { ScheduleLogic.sessionKey(scheduleDate, it) }
-        renderSelectedIds()
         renderSummary()
         adapter.submit(scheduleDate, currentItems)
+        rescheduleIfAuto()
+    }
+
+    private fun rescheduleIfAuto() {
+        if (!prefs.autoEnabled) return
+        val today = ScheduleLogic.today()
+        if (prefs.hasStoredScheduleFor(today)) {
+            val items = ScheduleLogic.fromJson(prefs.lastScheduleJson)
+            Scheduler.scheduleForToday(applicationContext, today, items)
+            Scheduler.scheduleDailySync(applicationContext, today)
+            Scheduler.ensurePeriodicSafetyNet(applicationContext)
+        } else {
+            Async.run({ Scheduler.syncFromNetwork(applicationContext) }) { }
+        }
     }
 
     private fun clearAll() {

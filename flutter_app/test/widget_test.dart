@@ -81,4 +81,25 @@ void main() {
       isFalse,
     );
   });
+
+  test('session key is weekday plus time range', () {
+    const item = ScheduleItem(
+      idkelas: 'K1',
+      ridkelas: 'RK1',
+      idruang: 'IR1',
+      ridruang: 'R1',
+      namakelas: 'A',
+      namamatakuliah: 'Algoritma',
+      namaruang: 'R1-Gedung',
+      jamperkuliahan: '07:30 - 09:10 WIB',
+      tglperkuliahan: '2026-12-22',
+      tglabsen: '',
+      waktukehadiran: '',
+      jurnal: '',
+      linkmmp: '',
+      kelompokkegiatanmatakuliah: '',
+    );
+    expect(ScheduleLogic.sessionKey('2026-12-22', item), '2|07:30-09:10');
+    expect(ScheduleLogic.timeRangeKey('07:30 - 09:10 WIB'), '07:30-09:10');
+  });
 }

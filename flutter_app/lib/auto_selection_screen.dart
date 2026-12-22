@@ -19,6 +19,7 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
 
   int _selectedWeekday = 1;
   String _selectedDate = ScheduleLogic.today();
+  String _loadedDate = ScheduleLogic.today();
   List<ScheduleItem> _items = const [];
   bool _loading = false;
   String _status = '';
@@ -46,6 +47,7 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
 
   Future<void> _load() async {
     if (widget.prefs.token.isEmpty) return;
+    final requestedDate = _selectedDate;
     setState(() {
       _loading = true;
       _status = 'Memuat jadwal...';
@@ -54,20 +56,29 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
       final items = await _api.fetchSchedule(
         token: widget.prefs.token,
         thnakademik: widget.prefs.thnakademik,
-        date: _selectedDate,
+        date: requestedDate,
       );
-      if (!mounted) return;
+      if (!mounted || _selectedDate != requestedDate) return;
       setState(() {
         _loading = false;
+        _loadedDate = requestedDate;
         _items = ScheduleLogic.sortedByStartTime(items);
         _status = _items.isEmpty
             ? 'Tidak ada jadwal pada ${ScheduleLogic.weekdayLabel(_selectedWeekday)}'
             : '';
       });
     } catch (e) {
-      if (!mounted) return;
+      if (e is ApiException && e.isAuthError) {
+        await widget.prefs.setAutoEnabled(false);
+        await widget.prefs.clearSession();
+        await widget.prefs.log('Sesi login berakhir, silakan login ulang');
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+      if (!mounted || _selectedDate != requestedDate) return;
       setState(() {
         _loading = false;
+        _loadedDate = requestedDate;
         _items = const [];
         _status = 'Gagal memuat jadwal: $e';
       });
@@ -78,6 +89,8 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
     setState(() {
       _selectedWeekday = weekday;
       _selectedDate = _dateForWeekday(weekday);
+      _loadedDate = _selectedDate;
+      _items = const [];
     });
     _load();
   }
@@ -101,7 +114,7 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
   }
 
   Future<void> _toggleSession(ScheduleItem item) async {
-    final key = ScheduleLogic.sessionKey(_selectedDate, item);
+    final key = ScheduleLogic.sessionKey(_loadedDate, item);
     if (key == null) return;
     final sessions = {...widget.prefs.selectedSessions};
     if (sessions.contains(key)) {
@@ -120,15 +133,23 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _toggleClassId(ScheduleItem item) async {
+    if (item.idkelas.isEmpty) return;
+    final ids = {...widget.prefs.selectedClassIds};
+    if (ids.contains(item.idkelas)) {
+      ids.remove(item.idkelas);
+    } else {
+      ids.add(item.idkelas);
+    }
+    await widget.prefs.setSelectedClassIds(ids);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _selectAllForDay() async {
-    await widget.prefs.setSelectedClassIds({
-      ...widget.prefs.selectedClassIds,
-      ..._items.map((item) => item.idkelas).where((id) => id.isNotEmpty),
-    });
     await widget.prefs.setSelectedSessions({
       ...widget.prefs.selectedSessions,
       ..._items
-          .map((item) => ScheduleLogic.sessionKey(_selectedDate, item))
+          .map((item) => ScheduleLogic.sessionKey(_loadedDate, item))
           .whereType<String>(),
     });
     if (mounted) setState(() {});
@@ -255,19 +276,54 @@ class _AutoSelectionScreenState extends State<AutoSelectionScreen> {
               child: Text(_status),
             ),
           ..._items.map((item) {
-            final session = ScheduleLogic.sessionKey(_selectedDate, item);
+            final session = ScheduleLogic.sessionKey(_loadedDate, item);
             final selected =
                 session != null && selectedSessions.contains(session);
-            return CheckboxListTile(
-              value: selected,
-              onChanged: session == null ? null : (_) => _toggleSession(item),
-              title: Text(
-                '${ScheduleLogic.formatStartTime(item.jamperkuliahan)}-${ScheduleLogic.formatEndTime(item.jamperkuliahan)}  ${item.namamatakuliah}',
+            final classSelected =
+                item.idkelas.isNotEmpty && selectedIds.contains(item.idkelas);
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${ScheduleLogic.formatStartTime(item.jamperkuliahan)}-${ScheduleLogic.formatEndTime(item.jamperkuliahan)}  ${item.namamatakuliah}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      'Kelas ${item.namakelas} • ${item.namaruang} • ID ${item.idkelas}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: classSelected,
+                            onChanged: item.idkelas.isEmpty
+                                ? null
+                                : (_) => _toggleClassId(item),
+                            title: const Text('ID Kelas'),
+                          ),
+                        ),
+                        Expanded(
+                          child: CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: selected,
+                            onChanged: session == null
+                                ? null
+                                : (_) => _toggleSession(item),
+                            title: const Text('Hari & Sesi'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              subtitle: Text(
-                'Kelas ${item.namakelas} • ${item.namaruang} • ID ${item.idkelas}',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
             );
           }),
           if (selectedSessions.isNotEmpty) ...[

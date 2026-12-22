@@ -29,6 +29,12 @@ class Scheduler {
       await prefs.log('Sinkron jadwal $date: ${items.length} kelas');
       return 'Sinkron berhasil: ${items.length} kelas pada $date';
     } catch (e) {
+      if (e is ApiException && e.isAuthError) {
+        await prefs.setAutoEnabled(false);
+        await prefs.clearSession();
+        await prefs.log('Sesi login berakhir, silakan login ulang');
+        return 'Sesi login berakhir, silakan login ulang';
+      }
       final message = 'Sinkron gagal: $e';
       await prefs.log(message);
       return message;
@@ -87,6 +93,12 @@ class Scheduler {
       await prefs.markSubmitted(ScheduleLogic.classKey(date, target));
       await prefs.log('Presensi ${target.namamatakuliah}: $message');
     } catch (e) {
+      if (e is ApiException && e.isAuthError) {
+        await prefs.setAutoEnabled(false);
+        await prefs.clearSession();
+        await prefs.log('Sesi login berakhir, silakan login ulang');
+        return;
+      }
       await prefs.log('Presensi gagal: $e');
     }
   }
