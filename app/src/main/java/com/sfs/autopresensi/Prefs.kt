@@ -109,21 +109,23 @@ class Prefs(context: Context) {
     fun logs(): String = string("logs")
 
     fun clearSession() {
-        sp.edit()
-            .remove("token")
-            .remove("nim")
-            .remove("nama")
-            .remove("username")
-            .remove("thnakademik")
-            .remove("fakultas")
-            .remove("prodi")
-            .remove("foto")
-            .remove("last_schedule_json")
-            .remove("last_schedule_date")
-            .remove("scheduled_keys")
-            .remove("submitted_keys")
-            .remove("logs")
-            .apply()
+        synchronized(lock) {
+            sp.edit()
+                .remove("token")
+                .remove("nim")
+                .remove("nama")
+                .remove("username")
+                .remove("thnakademik")
+                .remove("fakultas")
+                .remove("prodi")
+                .remove("foto")
+                .remove("last_schedule_json")
+                .remove("last_schedule_date")
+                .remove("scheduled_keys")
+                .remove("submitted_keys")
+                .remove("logs")
+                .apply()
+        }
     }
 
     companion object {

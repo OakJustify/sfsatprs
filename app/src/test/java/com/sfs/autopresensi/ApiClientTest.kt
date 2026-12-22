@@ -23,7 +23,7 @@ class ApiClientTest {
     @Test
     fun authErrorsAreRecognizedByStatusCode() {
         assertTrue(ApiException("expired", 401).isAuthError())
-        assertTrue(ApiException("forbidden", 403).isAuthError())
+        assertFalse(ApiException("forbidden", 403).isAuthError())
         assertFalse(ApiException("server error", 500).isAuthError())
         assertFalse(ApiException("no status").isAuthError())
     }

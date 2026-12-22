@@ -28,6 +28,16 @@ class PresensiActivity : AppCompatActivity() {
         refreshUi()
     }
 
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        AppPermissions.onPermissionResult(this)
+    }
+
     override fun onResume() {
         super.onResume()
         if (redirectToLoginIfNeeded(prefs)) return

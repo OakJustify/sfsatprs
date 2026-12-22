@@ -107,6 +107,7 @@ fun AppCompatActivity.syncSchedule(
     onStart("Menyinkronkan jadwal...")
     Async.run({ Scheduler.syncFromNetwork(applicationContext) }) { result ->
         val message = result.getOrElse { "Sinkron gagal: ${it.shortMessage()}" }
+        if (redirectToLoginIfNeeded(prefs)) return@run
         onDone(message)
     }
 }
