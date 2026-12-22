@@ -1,7 +1,13 @@
-# SFS Auto Presensi (Android)
+# SFS AutoPresensi
 
-Kotlin Android app that performs **schedule-based automatic attendance** against the UNEJ SISTER API
+Schedule-based automatic attendance client for the UNEJ SISTER API
 (`https://api-sister.unej.ac.id/`), reverse-engineered from `reference/Sister for Teknik.apk`.
+
+Two implementations are in this repository:
+
+- **`app/`** — native Kotlin Android app (full background alarm + WorkManager support).
+- **`flutter_app/`** — cross-platform Flutter scaffold targeting Android, iOS, Windows, macOS, and Linux
+  with the same encrypted API protocol, schedule logic, login, and auto-attendance setting.
 
 ## Features
 - Login with SISTER username/password (uses the same encrypted `streams` protocol as the APK).
@@ -18,7 +24,7 @@ Kotlin Android app that performs **schedule-based automatic attendance** against
   cards, Presensi tab with stylized campus map and auto-attendance controls, and Akun profile tab.
 - Shows today's schedule, permission state, and an in-app log.
 
-## Build
+## Build — Native Android (`app/`)
 Requires JDK 17+ and Android SDK (compileSdk 35). Set `sdk.dir` in `local.properties` or `ANDROID_HOME`.
 
 ```bash
@@ -31,6 +37,33 @@ Unit tests:
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+## Build — Flutter cross-platform (`flutter_app/`)
+
+Requires Flutter 3.50+ (Dart 3.14+). Platform toolchains: Android SDK for Android;
+Xcode for iOS/macOS; Visual Studio Build Tools for Windows; GTK/clang/cmake/ninja for Linux.
+
+```bash
+cd flutter_app
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug          # Android
+flutter build linux --debug        # Linux
+flutter build windows              # Windows (on Windows)
+flutter build macos                # macOS (on macOS)
+flutter build ios --no-codesign    # iOS (on macOS with Xcode)
+```
+
+Flutter scaffold notes:
+- Shared core in `flutter_app/lib/core/`: `crypto.dart` (wire-compatible AES/HMAC), `api_client.dart`,
+  `models.dart`, `schedule_logic.dart`.
+- `lib/prefs.dart` stores the session and settings locally.
+- `lib/scheduler.dart` checks the schedule while the app is running and submits automatically;
+  iOS/desktop background execution still needs platform-specific scheduling before it can submit
+  while the app is closed.
+- Android debug APK output: `flutter_app/build/app/outputs/flutter-apk/app-debug.apk`
+- Linux debug bundle: `flutter_app/build/linux/x64/debug/bundle/sfs_autopresensi`
 
 ## Usage
 1. Install the APK and open the app.
