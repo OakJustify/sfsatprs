@@ -15,7 +15,10 @@ background scheduling cannot.
    - Desktop (Windows/macOS/Linux): Compose Multiplatform (JVM) or Tauri/Electron UI over the
      same core. Run as a tray app or background daemon.
    - iOS: SwiftUI + KMP framework. Do not rely on exact background alarms.
-3. Prefer a small server-side scheduler for attendance submission:
+3. Selective auto attendance is stored as two sets in `Prefs`: `selected_class_ids` (matches
+   `idkelas`) and `selected_sessions` (`weekday|HH:mm-HH:mm`). Both apps use the same rule; empty
+   selection disables auto attendance.
+4. Prefer a small server-side scheduler for attendance submission:
    - iOS and desktop cannot reliably run code at an exact class time while closed/suspended.
    - A server worker can own schedules, retries, offline queue, and idempotency.
    - Clients only manage login, schedule display, permissions, and logs.

@@ -86,8 +86,9 @@ class JadwalAdapter(
         val status = when {
             item.attended -> AttendanceStatus("SUDAH PRESENSI", COLOR_ATTENDED)
             prefs.isSubmitted(key) -> AttendanceStatus("TERKIRIM OTOMATIS", COLOR_SUBMITTED)
-            prefs.autoEnabled -> AttendanceStatus("AUTO PRESENSI AKTIF SAAT MULAI", COLOR_PENDING)
-            else -> AttendanceStatus("MENUNGGU PRESENSI MANUAL", COLOR_PENDING)
+            !prefs.autoEnabled -> AttendanceStatus("MENUNGGU PRESENSI MANUAL", COLOR_PENDING)
+            prefs.isSelectedForAuto(date, item) -> AttendanceStatus("AUTO PRESENSI AKTIF SAAT MULAI", COLOR_PENDING)
+            else -> AttendanceStatus("TIDAK DIPILIH UNTUK AUTO", COLOR_PENDING)
         }
         holder.tvStatus.text = status.label
         holder.tvStatus.setTextColor(status.color)

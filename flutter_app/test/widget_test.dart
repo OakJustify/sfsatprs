@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfs_autopresensi/core/api_client.dart';
 import 'package:sfs_autopresensi/core/crypto.dart';
+import 'package:sfs_autopresensi/core/models.dart';
 import 'package:sfs_autopresensi/core/schedule_logic.dart';
 
 void main() {
@@ -31,5 +32,53 @@ void main() {
     expect(ScheduleLogic.parseStartTime('07:30-09:10 WIB')?.hour, 7);
     expect(ScheduleLogic.formatStartTime('07:30 - 09:10 WIB'), '07:30');
     expect(ScheduleLogic.parseStartTime('25:00-26:00 WIB'), isNull);
+  });
+
+  test('selection by class id or weekday session', () {
+    const date = '2026-12-22';
+    const morning = ScheduleItem(
+      idkelas: 'K1',
+      ridkelas: 'RK1',
+      idruang: 'IR1',
+      ridruang: 'R1',
+      namakelas: 'A',
+      namamatakuliah: 'Algoritma',
+      namaruang: 'R1-Gedung',
+      jamperkuliahan: '08:50-10:30 WIB',
+      tglperkuliahan: date,
+      tglabsen: '',
+      waktukehadiran: '',
+      jurnal: '',
+      linkmmp: '',
+      kelompokkegiatanmatakuliah: '',
+    );
+    const afternoon = ScheduleItem(
+      idkelas: 'K1',
+      ridkelas: 'RK1',
+      idruang: 'IR1',
+      ridruang: 'R2',
+      namakelas: 'A',
+      namamatakuliah: 'Algoritma',
+      namaruang: 'R2-Gedung',
+      jamperkuliahan: '15:10-17:00 WIB',
+      tglperkuliahan: date,
+      tglabsen: '',
+      waktukehadiran: '',
+      jurnal: '',
+      linkmmp: '',
+      kelompokkegiatanmatakuliah: '',
+    );
+
+    expect(ScheduleLogic.isSelectedForAuto(date, morning, {}, {}), isFalse);
+    expect(ScheduleLogic.isSelectedForAuto(date, morning, {'K1'}, {}), isTrue);
+    final session = ScheduleLogic.sessionKey(date, morning)!;
+    expect(
+      ScheduleLogic.isSelectedForAuto(date, morning, {}, {session}),
+      isTrue,
+    );
+    expect(
+      ScheduleLogic.isSelectedForAuto(date, afternoon, {}, {session}),
+      isFalse,
+    );
   });
 }

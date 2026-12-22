@@ -39,9 +39,11 @@ class Scheduler {
     _due.clear();
     _timer?.cancel();
     if (!prefs.autoEnabled) return;
+    if (!prefs.hasAutoSelection) return;
     for (final item in ScheduleLogic.sortedByStartTime(items)) {
       final key = ScheduleLogic.classKey(date, item);
       if (item.attended || prefs.submittedKeys.contains(key)) continue;
+      if (!prefs.isSelectedForAuto(date, item)) continue;
       final millis = ScheduleLogic.triggerAtMillis(date, item);
       if (millis == null || millis <= DateTime.now().millisecondsSinceEpoch) {
         continue;
@@ -68,8 +70,11 @@ class Scheduler {
         date: date,
       );
       final now = DateTime.now().millisecondsSinceEpoch;
+      final eligible = items
+          .where((item) => prefs.isSelectedForAuto(date, item))
+          .toList();
       final target = ScheduleLogic.firstPendingClass(
-        items,
+        eligible,
         date,
         prefs.submittedKeys,
         now - const Duration(hours: 1).inMilliseconds,

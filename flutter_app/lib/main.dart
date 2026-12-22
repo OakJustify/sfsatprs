@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'core/models.dart';
 import 'core/schedule_logic.dart';
+import 'auto_selection_screen.dart';
 import 'prefs.dart';
 import 'scheduler.dart';
 
@@ -221,6 +222,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleAuto(bool value) async {
+    if (value && !widget.prefs.hasAutoSelection) {
+      _status = 'Pilih kelas atau hari/sesi terlebih dahulu';
+      setState(() {});
+      return;
+    }
     await widget.prefs.setAutoEnabled(value);
     if (value) {
       await _load();
@@ -284,6 +290,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 value: widget.prefs.autoEnabled,
                 onChanged: _toggleAuto,
               ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AutoSelectionScreen(prefs: widget.prefs),
+                  ),
+                );
+                if (widget.prefs.autoEnabled) {
+                  await _load();
+                } else if (mounted) {
+                  setState(() {});
+                }
+              },
+              icon: const Icon(Icons.checklist),
+              label: const Text('Pilih Kelas Auto Presensi'),
             ),
             const SizedBox(height: 8),
             Row(
@@ -361,13 +384,16 @@ class _ScheduleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = ScheduleLogic.classKey(date, item);
+    final selected = prefs.isSelectedForAuto(date, item);
     final status = item.attended
         ? 'SUDAH PRESENSI'
         : prefs.submittedKeys.contains(key)
         ? 'TERKIRIM OTOMATIS'
-        : prefs.autoEnabled
+        : !prefs.autoEnabled
+        ? 'MENUNGGU PRESENSI MANUAL'
+        : selected
         ? 'AUTO PRESENSI AKTIF SAAT MULAI'
-        : 'MENUNGGU PRESENSI MANUAL';
+        : 'TIDAK DIPILIH UNTUK AUTO';
     final roomParts = item.namaruang.split('-');
     final room = roomParts.isNotEmpty && roomParts.first.isNotEmpty
         ? roomParts.first

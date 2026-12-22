@@ -162,6 +162,17 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnSelectClasses"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/rounded_background_et_main"
+            android:text="Pilih Kelas / Hari untuk Auto Presensi"
+            android:textAllCaps="false"
+            android:textColor="@color/colorPrimary"
+            android:textSize="13sp" />
+
         <TextView
             android:id="@+id/tvLogs"
             android:layout_width="match_parent"

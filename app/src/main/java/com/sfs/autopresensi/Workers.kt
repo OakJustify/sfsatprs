@@ -43,6 +43,9 @@ class AttendanceWorker(
             val match = ScheduleLogic.findMatchingClass(items, date, key, idkelas, fallbackRoom)
             if (match == null) return skip(prefs, "Lewati presensi: kelas tidak ditemukan di jadwal ($idkelas)")
             if (match.attended) return skip(prefs, "Lewati presensi: sudah presensi (${match.namamatakuliah})")
+            if (!prefs.isSelectedForAuto(date, match)) {
+                return skip(prefs, "Lewati presensi: kelas tidak dipilih untuk auto (${match.namamatakuliah})")
+            }
 
             val roomId = match.attendanceRoomId.ifBlank { fallbackRoom }
             if (roomId.isBlank()) {
@@ -136,6 +139,11 @@ class SyncWorker(
     override fun doWork(): Result {
         val prefs = Prefs(applicationContext)
         if (!prefs.autoEnabled || prefs.token.isBlank()) return Result.success()
+        if (!prefs.hasAutoSelection) {
+            prefs.autoEnabled = false
+            Scheduler.cancelAll(applicationContext)
+            return Result.success()
+        }
         val today = ScheduleLogic.today()
         rescheduleStoredAlarms(prefs, today)
 

@@ -44,12 +44,20 @@ class AkunActivity : AppCompatActivity() {
 
     private fun bindAutoSwitch() {
         swAuto.bindSwitch(prefs.autoEnabled) { enabled ->
+            if (enabled && !prefs.hasAutoSelection) {
+                swAuto.bindSwitch(false) { bindAutoSwitch() }
+                showToast("Pilih kelas atau hari/sesi terlebih dahulu")
+                return@bindSwitch
+            }
             setAutoEnabled(prefs, enabled, onDone = { showToast(it) })
         }
     }
 
     private fun bindRows() {
         bindClick(R.id.row_izin) { AppPermissions.request(this) }
+        bindClick(R.id.row_select_classes) {
+            startActivity(Intent(this, AutoSelectionActivity::class.java))
+        }
         bindClick(R.id.row_sync) { syncSchedule(prefs, onDone = { showToast(it, long = true) }) }
         bindClick(R.id.row_log) { showLogsDialog(prefs) }
         bindClick(R.id.ll_logout) { confirmLogout() }

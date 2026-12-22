@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/models.dart';
+import 'core/schedule_logic.dart';
 
 class Prefs {
   final SharedPreferences _sp;
@@ -28,6 +29,31 @@ class Prefs {
 
   Set<String> get submittedKeys =>
       (_sp.getStringList('submitted_keys') ?? const []).toSet();
+
+  Set<String> get selectedClassIds =>
+      (_sp.getStringList('selected_class_ids') ?? const []).toSet();
+
+  Future<void> setSelectedClassIds(Set<String> value) async {
+    await _sp.setStringList('selected_class_ids', value.toList());
+  }
+
+  Set<String> get selectedSessions =>
+      (_sp.getStringList('selected_sessions') ?? const []).toSet();
+
+  Future<void> setSelectedSessions(Set<String> value) async {
+    await _sp.setStringList('selected_sessions', value.toList());
+  }
+
+  bool get hasAutoSelection =>
+      selectedClassIds.isNotEmpty || selectedSessions.isNotEmpty;
+
+  bool isSelectedForAuto(String date, ScheduleItem item) =>
+      ScheduleLogic.isSelectedForAuto(
+        date,
+        item,
+        selectedClassIds,
+        selectedSessions,
+      );
 
   Future<void> markSubmitted(String key) async {
     final today = DateTime.now().toUtc().add(const Duration(hours: 7));
@@ -78,6 +104,8 @@ class Prefs {
       'last_schedule_json',
       'last_schedule_date',
       'submitted_keys',
+      'selected_class_ids',
+      'selected_sessions',
       'logs',
     ]) {
       await _sp.remove(key);

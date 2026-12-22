@@ -41,6 +41,10 @@
             android:name=".AkunActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".AutoSelectionActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".AlarmReceiver"
             android:exported="false" />

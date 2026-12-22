@@ -21,12 +21,8 @@ class ScheduleLogic {
     return '$y-$m-$d';
   }
 
-  static ({int hour, int minute})? parseStartTime(String jamperkuliahan) {
-    final cleaned = jamperkuliahan
-        .replaceAll(RegExp('WIB', caseSensitive: false), '')
-        .trim();
-    final startPart = cleaned.split('-').first.trim();
-    final match = _startTimePattern.firstMatch(startPart);
+  static ({int hour, int minute})? _parseTimePart(String part) {
+    final match = _startTimePattern.firstMatch(part);
     if (match == null) return null;
     final hour = int.tryParse(match.group(1)!);
     final minute = int.tryParse(match.group(2)!);
@@ -35,10 +31,96 @@ class ScheduleLogic {
     return (hour: hour, minute: minute);
   }
 
+  static ({int hour, int minute})? parseStartTime(String jamperkuliahan) {
+    final cleaned = jamperkuliahan
+        .replaceAll(RegExp('WIB', caseSensitive: false), '')
+        .trim();
+    final startPart = cleaned.split('-').first.trim();
+    return _parseTimePart(startPart);
+  }
+
+  static ({({int hour, int minute}) start, ({int hour, int minute}) end})?
+  parseTimeRange(String jamperkuliahan) {
+    final cleaned = jamperkuliahan
+        .replaceAll(RegExp('WIB', caseSensitive: false), '')
+        .trim();
+    final parts = cleaned.split('-');
+    if (parts.length < 2) return null;
+    final start = _parseTimePart(parts[0].trim());
+    final end = _parseTimePart(parts[1].trim());
+    if (start == null || end == null) return null;
+    return (start: start, end: end);
+  }
+
   static String formatStartTime(String jamperkuliahan) {
     final start = parseStartTime(jamperkuliahan);
     if (start == null) return jamperkuliahan;
     return '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+  }
+
+  static String formatEndTime(String jamperkuliahan) {
+    final range = parseTimeRange(jamperkuliahan);
+    if (range == null) return '-';
+    return '${range.end.hour.toString().padLeft(2, '0')}:${range.end.minute.toString().padLeft(2, '0')}';
+  }
+
+  static String? timeRangeKey(String jamperkuliahan) {
+    final range = parseTimeRange(jamperkuliahan);
+    if (range == null) return null;
+    final start =
+        '${range.start.hour.toString().padLeft(2, '0')}:${range.start.minute.toString().padLeft(2, '0')}';
+    final end =
+        '${range.end.hour.toString().padLeft(2, '0')}:${range.end.minute.toString().padLeft(2, '0')}';
+    return '$start-$end';
+  }
+
+  static int? weekdayOfDate(String date) {
+    final parts = date.split('-');
+    if (parts.length != 3) return null;
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final day = int.tryParse(parts[2]);
+    if (year == null || month == null || day == null) return null;
+    final parsed = DateTime.utc(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      return null;
+    }
+    return parsed.weekday;
+  }
+
+  static String weekdayLabel(int weekday) {
+    const names = {
+      DateTime.monday: 'Sen',
+      DateTime.tuesday: 'Sel',
+      DateTime.wednesday: 'Rab',
+      DateTime.thursday: 'Kam',
+      DateTime.friday: 'Jum',
+      DateTime.saturday: 'Sab',
+      DateTime.sunday: 'Min',
+    };
+    return names[weekday] ?? '-';
+  }
+
+  static String? sessionKey(String date, ScheduleItem item) {
+    final weekday = weekdayOfDate(date);
+    if (weekday == null) return null;
+    final range = timeRangeKey(item.jamperkuliahan);
+    if (range == null) return null;
+    return '$weekday|$range';
+  }
+
+  static bool isSelectedForAuto(
+    String date,
+    ScheduleItem item,
+    Set<String> selectedClassIds,
+    Set<String> selectedSessions,
+  ) {
+    if (item.idkelas.isNotEmpty && selectedClassIds.contains(item.idkelas)) {
+      return true;
+    }
+    final session = sessionKey(date, item);
+    if (session == null) return false;
+    return selectedSessions.contains(session);
   }
 
   static String classKey(String date, ScheduleItem item) {
