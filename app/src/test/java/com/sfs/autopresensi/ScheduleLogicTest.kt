@@ -84,4 +84,27 @@ class ScheduleLogicTest {
         assertEquals(list[1].jamperkuliahan, restored[1].jamperkuliahan)
         assertNotNull(ScheduleLogic.triggerAtMillis("2026-12-22", restored[1]))
     }
+
+    @Test
+    fun rejectsOutOfRangeStartTime() {
+        assertNull(ScheduleLogic.parseStartTime("25:00-26:00 WIB"))
+        assertNull(ScheduleLogic.parseStartTime("07:99-09:00 WIB"))
+        assertEquals("07:30", ScheduleLogic.formatStartTime("07:30 - 09:10 WIB"))
+    }
+
+    @Test
+    fun classMatchUsesExactKeyFirstAndRejectsAmbiguousFallback() {
+        val morning = item(idkelas = "K1", ridruang = "R1", jam = "07:30-09:10 WIB")
+        val afternoon = item(idkelas = "K1", ridruang = "R2", jam = "13:00-14:40 WIB")
+        val items = listOf(morning, afternoon)
+
+        val morningKey = ScheduleLogic.classKey("2026-12-22", morning)
+        assertEquals(morning, ScheduleLogic.findMatchingClass(items, "2026-12-22", morningKey, "K1"))
+
+        // Key no longer matches and two rows share the class id: refuse to guess.
+        assertNull(ScheduleLogic.findMatchingClass(items, "2026-12-22", "other-key", "K1"))
+
+        // Single class id match is still accepted as fallback.
+        assertEquals(morning, ScheduleLogic.findMatchingClass(listOf(morning), "2026-12-22", "other-key", "K1"))
+    }
 }

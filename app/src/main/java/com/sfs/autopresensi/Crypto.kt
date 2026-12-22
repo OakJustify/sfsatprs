@@ -1,7 +1,7 @@
 package com.sfs.autopresensi
 
-import android.util.Base64
 import org.json.JSONObject
+import java.util.Base64
 import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.Mac
@@ -19,10 +19,10 @@ import javax.crypto.spec.SecretKeySpec
 object Crypto {
     // Base64 decode of Keys.databyte from the reference APK.
     private val key: ByteArray =
-        Base64.decode("RFVtTTlaS0pkT3lmbnk3djNaZEo4WEszYUtKN3hSaEU=", Base64.DEFAULT)
+        decodeBase64("RFVtTTlaS0pkT3lmbnk3djNaZEo4WEszYUtKN3hSaEU=")
 
     fun encrypt(plaintext: String): String {
-        val inner = Base64.encodeToString(plaintext.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val inner = encodeBase64(plaintext.toByteArray(Charsets.UTF_8))
         val serialized = "s:${inner.length}:\"$inner\";"
 
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
@@ -30,8 +30,8 @@ object Crypto {
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(serialized.toByteArray(Charsets.UTF_8))
 
-        val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
-        val valueB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+        val ivB64 = encodeBase64(iv)
+        val valueB64 = encodeBase64(ciphertext)
 
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(key, "HmacSHA256"))
@@ -46,14 +46,14 @@ object Crypto {
             .put("value", valueB64)
             .put("mac", macHex)
             .toString()
-        return Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        return encodeBase64(json.toByteArray(Charsets.UTF_8))
     }
 
     fun decrypt(encoded: String): String {
         val outerJson = decodeBase64Text(encoded.replace("\\n", "").trim())
         val secureData = JSONObject(outerJson)
-        val iv = Base64.decode(secureData.getString("iv"), Base64.DEFAULT)
-        val encryptedValue = Base64.decode(secureData.getString("value"), Base64.DEFAULT)
+        val iv = decodeBase64(secureData.getString("iv"))
+        val encryptedValue = decodeBase64(secureData.getString("value"))
 
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
@@ -64,7 +64,13 @@ object Crypto {
     }
 
     private fun decodeBase64Text(value: String): String =
-        String(Base64.decode(value, Base64.DEFAULT), Charsets.UTF_8)
+        String(decodeBase64(value), Charsets.UTF_8)
+
+    private fun encodeBase64(bytes: ByteArray): String =
+        Base64.getEncoder().encodeToString(bytes)
+
+    private fun decodeBase64(value: String): ByteArray =
+        Base64.getDecoder().decode(value.filterNot { it.isWhitespace() })
 
     private fun extractQuotedBase64(bytes: ByteArray): String {
         val openQuote = bytes.indexOf(QUOTE)

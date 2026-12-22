@@ -73,10 +73,13 @@ class AkunActivity : AppCompatActivity() {
     }
 
     private fun logout() {
+        val token = prefs.token
         Scheduler.cancelAll(applicationContext)
         prefs.autoEnabled = false
         prefs.clearSession()
-        prefs.log("Logout")
+        if (token.isNotBlank()) {
+            Async.run({ runCatching { ApiClient.logout(token) } }) { }
+        }
         startActivity(Intent(this, LoginActivity::class.java))
         finish()
     }

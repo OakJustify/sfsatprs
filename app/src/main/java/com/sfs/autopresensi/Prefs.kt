@@ -66,7 +66,12 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putStringSet("scheduled_keys", value).apply()
 
     fun markSubmitted(key: String) {
-        submittedKeys = submittedKeys + key
+        synchronized(lock) {
+            val today = ScheduleLogic.today()
+            submittedKeys = (submittedKeys + key)
+                .filter { it.substringBefore('|') >= today }
+                .toSet()
+        }
     }
 
     fun isSubmitted(key: String): Boolean = key in submittedKeys
@@ -88,15 +93,17 @@ class Prefs(context: Context) {
     }
 
     fun log(message: String) {
-        val format = SimpleDateFormat("dd-MM HH:mm:ss", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+        synchronized(lock) {
+            val format = SimpleDateFormat("dd-MM HH:mm:ss", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+            }
+            val entry = "${format.format(Date())}  $message"
+            val lines = (sequenceOf(entry) + logs().lineSequence())
+                .filter { it.isNotBlank() }
+                .take(120)
+                .toList()
+            putString("logs", lines.joinToString("\n"))
         }
-        val entry = "${format.format(Date())}  $message"
-        val lines = (sequenceOf(entry) + logs().lineSequence())
-            .filter { it.isNotBlank() }
-            .take(120)
-            .toList()
-        putString("logs", lines.joinToString("\n"))
     }
 
     fun logs(): String = string("logs")
@@ -115,6 +122,11 @@ class Prefs(context: Context) {
             .remove("last_schedule_date")
             .remove("scheduled_keys")
             .remove("submitted_keys")
+            .remove("logs")
             .apply()
+    }
+
+    companion object {
+        private val lock = Any()
     }
 }

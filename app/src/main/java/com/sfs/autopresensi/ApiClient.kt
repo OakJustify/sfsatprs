@@ -8,7 +8,9 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Collections
 
-class ApiException(message: String) : Exception(message)
+class ApiException(message: String, val httpCode: Int? = null) : Exception(message)
+
+fun Throwable.isAuthError(): Boolean = this is ApiException && httpCode in setOf(401, 403)
 
 data class HttpResult(val code: Int, val body: String)
 
@@ -83,15 +85,7 @@ object ApiClient {
     }
 
     fun submitAttendance(token: String, idruang: String): String {
-        val payload = JSONObject()
-            .put("versi", API_VERSION)
-            .put("idruang", idruang)
-            .put("ipakses", localIpAddress())
-            .put("lokasi", CAMPUS_LOCATION)
-            .put("stsjenisabsensi", "7")
-            .put("ippublik", fetchPublicIp())
-            .put("stsfake", "false")
-            .toString()
+        val payload = buildAttendancePayload(idruang, localIpAddress(), fetchPublicIp())
         val root = send(
             path = "perkuliahan/insertkehadiran",
             payload = payload,
@@ -107,6 +101,29 @@ object ApiClient {
         return message.ifBlank { root.str("message").ifBlank { "Presensi berhasil" } }
     }
 
+    internal fun buildAttendancePayload(idruang: String, localIp: String, publicIp: String): String =
+        JSONObject()
+            .put("versi", API_VERSION)
+            .put("idruang", idruang)
+            .put("ipakses", localIp)
+            .put("lokasi", CAMPUS_LOCATION)
+            .put("stsjenisabsensi", "7")
+            .put("ippublik", publicIp)
+            .put("stsfake", "false")
+            .toString()
+
+    fun logout(token: String) {
+        formPost(
+            path = "login/logout",
+            fields = emptyMap(),
+            headers = mapOf(
+                "Accept" to ACCEPT_FULL_JSON,
+                "User-Agent" to "Android Logout",
+                "Authorization" to "Bearer $token"
+            )
+        )
+    }
+
     private fun send(
         path: String,
         payload: String,
@@ -120,7 +137,9 @@ object ApiClient {
             if (!token.isNullOrBlank()) put("Authorization", "Bearer $token")
         }
         val result = formPost(path, mapOf("streams" to Crypto.encrypt(payload)), headers)
-        if (result.code !in 200..299) throw ApiException(extractError(result.body, result.code))
+        if (result.code !in 200..299) {
+            throw ApiException(extractError(result.body, result.code), result.code)
+        }
         return JSONObject(result.body)
     }
 
@@ -196,13 +215,18 @@ object ApiClient {
     private fun localIpAddress(): String {
         return runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return ""
-            Collections.list(interfaces)
+            val candidates = Collections.list(interfaces)
                 .filter { it.isUp }
-                .flatMap { Collections.list(it.inetAddresses) }
-                .filterIsInstance<Inet4Address>()
-                .firstOrNull { !it.isLoopbackAddress }
-                ?.hostAddress
-                .orEmpty()
+                .flatMap { networkInterface ->
+                    Collections.list(networkInterface.inetAddresses)
+                        .filterIsInstance<Inet4Address>()
+                        .filter { !it.isLoopbackAddress }
+                        .map { networkInterface.name to it.hostAddress.orEmpty() }
+                }
+            val preferred = candidates.firstOrNull { (name, _) ->
+                name.startsWith("wlan") || name.startsWith("eth")
+            } ?: candidates.firstOrNull()
+            preferred?.second.orEmpty()
         }.getOrDefault("")
     }
 

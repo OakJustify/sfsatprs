@@ -85,7 +85,13 @@ class PresensiActivity : AppCompatActivity() {
         } else {
             emptyList()
         }
-        val target = ScheduleLogic.sortedByStartTime(items).firstOrNull { ScheduleLogic.isPending(date, it, prefs) }
+        val graceMillis = 15 * 60 * 1000L
+        val target = ScheduleLogic.firstPendingClass(
+            items = items,
+            date = date,
+            prefs = prefs,
+            notBeforeMillis = System.currentTimeMillis() - graceMillis
+        )
         if (target == null) {
             showToast("Tidak ada kelas yang perlu dipresensi hari ini")
             return
@@ -102,7 +108,9 @@ class PresensiActivity : AppCompatActivity() {
         AttendanceSubmitter.submit(prefs, date, item) { result ->
             result
                 .onSuccess { showToast(it, long = true) }
-                .onFailure { showToast("Gagal: ${it.shortMessage()}") }
+                .onFailure { error ->
+                    if (!handleAuthError(prefs, error)) showToast("Gagal: ${error.shortMessage()}")
+                }
             refreshUi()
         }
     }

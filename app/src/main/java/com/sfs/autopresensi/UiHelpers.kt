@@ -1,5 +1,6 @@
 package com.sfs.autopresensi
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -51,6 +52,23 @@ fun SwitchMaterial.bindSwitch(checked: Boolean, onChanged: (Boolean) -> Unit) {
 /** Returns true when the activity should stop because the user was redirected to login. */
 fun AppCompatActivity.redirectToLoginIfNeeded(prefs: Prefs): Boolean {
     if (prefs.token.isNotBlank()) return false
+    startActivity(Intent(this, LoginActivity::class.java))
+    finish()
+    return true
+}
+
+/** Clears session and scheduling when the server rejects the token. */
+fun handleAuthFailure(context: Context, prefs: Prefs, error: Throwable): Boolean {
+    if (!error.isAuthError()) return false
+    prefs.autoEnabled = false
+    prefs.clearSession()
+    prefs.log("Sesi login berakhir, silakan login ulang")
+    Scheduler.cancelAll(context)
+    return true
+}
+
+fun AppCompatActivity.handleAuthError(prefs: Prefs, error: Throwable): Boolean {
+    if (!handleAuthFailure(applicationContext, prefs, error)) return false
     startActivity(Intent(this, LoginActivity::class.java))
     finish()
     return true

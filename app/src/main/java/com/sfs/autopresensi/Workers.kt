@@ -17,6 +17,7 @@ class AttendanceWorker(
 
     override fun doWork(): Result {
         val prefs = Prefs(applicationContext)
+        if (!prefs.autoEnabled) return Result.success()
         val token = prefs.token
         val thnakademik = prefs.thnakademik
         if (token.isBlank() || thnakademik.isBlank()) {
@@ -36,7 +37,7 @@ class AttendanceWorker(
             prefs.lastScheduleDate = date
             prefs.lastScheduleJson = ScheduleLogic.toJson(items)
 
-            val match = findMatchingClass(items, date, key, idkelas)
+            val match = ScheduleLogic.findMatchingClass(items, date, key, idkelas)
             if (match == null) return skip(prefs, "Lewati presensi: kelas tidak ditemukan di jadwal ($idkelas)")
             if (match.attended) return skip(prefs, "Lewati presensi: sudah presensi (${match.namamatakuliah})")
 
@@ -58,24 +59,16 @@ class AttendanceWorker(
         }
     }
 
-    private fun findMatchingClass(
-        items: List<ScheduleItem>,
-        date: String,
-        key: String,
-        idkelas: String
-    ): ScheduleItem? = items.firstOrNull { item ->
-        val sameKey = ScheduleLogic.classKey(date, item) == key
-        val sameClass = idkelas.isNotBlank() &&
-            (item.idkelas == idkelas || item.ridkelas == idkelas)
-        sameKey || sameClass
-    }
-
     private fun skip(prefs: Prefs, message: String): Result {
         prefs.log(message)
         return Result.success()
     }
 
     private fun handleFailure(prefs: Prefs, error: Exception): Result {
+        if (handleAuthFailure(applicationContext, prefs, error)) {
+            notify(applicationContext, "Sesi berakhir", "Silakan login ulang")
+            return Result.failure()
+        }
         prefs.log("Presensi gagal (${error.shortMessage()}); akan dicoba lagi")
         if (runAttemptCount < MAX_ATTEMPTS) return Result.retry()
         notify(applicationContext, "SFS AutoPresensi Gagal", error.shortMessage())
@@ -84,6 +77,7 @@ class AttendanceWorker(
 
     companion object {
         const val UNIQUE_PERIODIC = "sfs-periodic-sync"
+        const val TAG_ATTENDANCE_WORK = "attendance-work"
         const val INPUT_KEY = "key"
         const val INPUT_DATE = "date"
         const val INPUT_IDKELAS = "idkelas"
@@ -140,6 +134,7 @@ class SyncWorker(
         rescheduleStoredAlarms(prefs, today)
 
         val result = Scheduler.syncFromNetwork(applicationContext, quiet = true)
+        if (prefs.token.isBlank() || !prefs.autoEnabled) return Result.success()
         return if (Scheduler.isSyncSuccess(result)) Result.success() else Result.retry()
     }
 
