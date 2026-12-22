@@ -167,4 +167,16 @@ class ScheduleLogicTest {
         // A different weekday with the same time range does not match.
         assertTrue(!ScheduleLogic.isSelectedForAuto("2026-12-23", morning, emptySet(), selectedSessions))
     }
+
+    @Test
+    fun unselectedClassesAreNotAutoEligible() {
+        val date = "2026-12-22"
+        val selected = item(idkelas = "K1", ridruang = "R1", jam = "08:50-10:30 WIB")
+        val other = item(idkelas = "K2", ridruang = "R2", jam = "15:10-17:00 WIB")
+        val selectedIds = setOf("K1")
+
+        assertTrue(ScheduleLogic.isSelectedForAuto(date, selected, selectedIds, emptySet()))
+        assertTrue(!ScheduleLogic.isSelectedForAuto(date, other, selectedIds, emptySet()))
+        assertTrue(!ScheduleLogic.isSelectedForAuto(date, other, emptySet(), emptySet()))
+    }
 }

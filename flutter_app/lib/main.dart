@@ -237,6 +237,27 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openSelection() async {
+    final navigator = Navigator.of(context);
+    await navigator.push(
+      MaterialPageRoute(
+        builder: (_) => AutoSelectionScreen(prefs: widget.prefs),
+      ),
+    );
+    if (!mounted) return;
+    if (widget.prefs.token.isEmpty) {
+      navigator.pushReplacement(
+        MaterialPageRoute(builder: (_) => LoginScreen(prefs: widget.prefs)),
+      );
+      return;
+    }
+    if (widget.prefs.autoEnabled) {
+      await _load();
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
   Future<void> _logout() async {
     final token = widget.prefs.token;
     if (token.isNotEmpty) {
@@ -293,18 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => AutoSelectionScreen(prefs: widget.prefs),
-                  ),
-                );
-                if (widget.prefs.autoEnabled) {
-                  await _load();
-                } else if (mounted) {
-                  setState(() {});
-                }
-              },
+              onPressed: _openSelection,
               icon: const Icon(Icons.checklist),
               label: const Text('Pilih Kelas Auto Presensi'),
             ),
