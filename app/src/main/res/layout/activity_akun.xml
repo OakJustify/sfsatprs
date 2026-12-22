@@ -250,6 +250,36 @@
                         android:background="#ffb9b9b9" />
 
                     <LinearLayout
+                        android:id="@+id/row_select_classes"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="12dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_kehadiran" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:padding="12dp"
+                            android:text="Pilih Kelas Auto Presensi"
+                            android:textColor="@color/colorPrimary" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1px"
+                        android:layout_marginStart="33dp"
+                        android:background="#ffb9b9b9" />
+
+                    <LinearLayout
                         android:id="@+id/row_sync"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

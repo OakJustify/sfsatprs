@@ -15,6 +15,13 @@ object ScheduleLogic {
 
     fun today(): String = LocalDate.now(JAKARTA).format(DateTimeFormatter.ISO_LOCAL_DATE)
 
+    private fun parseTimePart(part: String): LocalTime? {
+        val match = START_TIME_PATTERN.find(part) ?: return null
+        val hour = match.groupValues[1].toIntOrNull() ?: return null
+        val minute = match.groupValues[2].toIntOrNull() ?: return null
+        return if (hour in 0..23 && minute in 0..59) LocalTime.of(hour, minute) else null
+    }
+
     fun parseStartTime(jamperkuliahan: String): LocalTime? {
         val startPart = jamperkuliahan
             .replace("WIB", "", ignoreCase = true)
@@ -23,15 +30,59 @@ object ScheduleLogic {
             .firstOrNull()
             ?.trim()
             ?: return null
+        return parseTimePart(startPart)
+    }
 
-        val match = START_TIME_PATTERN.find(startPart) ?: return null
-        val hour = match.groupValues[1].toIntOrNull() ?: return null
-        val minute = match.groupValues[2].toIntOrNull() ?: return null
-        return if (hour in 0..23 && minute in 0..59) LocalTime.of(hour, minute) else null
+    fun parseTimeRange(jamperkuliahan: String): Pair<LocalTime, LocalTime>? {
+        val cleaned = jamperkuliahan.replace("WIB", "", ignoreCase = true).trim()
+        val parts = cleaned.split("-", limit = 2)
+        if (parts.size < 2) return null
+        val start = parseTimePart(parts[0].trim()) ?: return null
+        val end = parseTimePart(parts[1].trim()) ?: return null
+        return start to end
     }
 
     fun formatStartTime(jamperkuliahan: String): String =
         parseStartTime(jamperkuliahan)?.format(TIME_FORMAT) ?: jamperkuliahan
+
+    fun formatEndTime(jamperkuliahan: String): String =
+        parseTimeRange(jamperkuliahan)?.second?.format(TIME_FORMAT) ?: "-"
+
+    fun timeRangeKey(jamperkuliahan: String): String? {
+        val range = parseTimeRange(jamperkuliahan) ?: return null
+        return "${range.first.format(TIME_FORMAT)}-${range.second.format(TIME_FORMAT)}"
+    }
+
+    fun weekdayOfDate(date: String): Int? =
+        runCatching { LocalDate.parse(date).dayOfWeek.value }.getOrNull()
+
+    fun weekdayLabel(weekday: Int): String = when (weekday) {
+        1 -> "Sen"
+        2 -> "Sel"
+        3 -> "Rab"
+        4 -> "Kam"
+        5 -> "Jum"
+        6 -> "Sab"
+        7 -> "Min"
+        else -> "-"
+    }
+
+    fun sessionKey(date: String, item: ScheduleItem): String? {
+        val weekday = weekdayOfDate(date) ?: return null
+        val range = timeRangeKey(item.jamperkuliahan) ?: return null
+        return "$weekday|$range"
+    }
+
+    fun isSelectedForAuto(
+        date: String,
+        item: ScheduleItem,
+        selectedClassIds: Set<String>,
+        selectedSessions: Set<String>
+    ): Boolean {
+        if (item.idkelas.isNotBlank() && item.idkelas in selectedClassIds) return true
+        val session = sessionKey(date, item) ?: return false
+        return session in selectedSessions
+    }
 
     fun classKey(date: String, item: ScheduleItem): String {
         val classId = item.idkelas.ifBlank { item.ridkelas }

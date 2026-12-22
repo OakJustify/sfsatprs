@@ -65,6 +65,20 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("scheduled_keys", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("scheduled_keys", value).apply()
 
+    var selectedClassIds: Set<String>
+        get() = sp.getStringSet("selected_class_ids", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("selected_class_ids", value).apply()
+
+    var selectedSessions: Set<String>
+        get() = sp.getStringSet("selected_sessions", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("selected_sessions", value).apply()
+
+    val hasAutoSelection: Boolean
+        get() = selectedClassIds.isNotEmpty() || selectedSessions.isNotEmpty()
+
+    fun isSelectedForAuto(date: String, item: ScheduleItem): Boolean =
+        ScheduleLogic.isSelectedForAuto(date, item, selectedClassIds, selectedSessions)
+
     fun markSubmitted(key: String) {
         synchronized(lock) {
             val today = ScheduleLogic.today()
@@ -123,6 +137,8 @@ class Prefs(context: Context) {
                 .remove("last_schedule_date")
                 .remove("scheduled_keys")
                 .remove("submitted_keys")
+                .remove("selected_class_ids")
+                .remove("selected_sessions")
                 .remove("logs")
                 .apply()
         }

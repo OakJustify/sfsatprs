@@ -133,4 +133,38 @@ class ScheduleLogicTest {
             )
         )
     }
+
+    @Test
+    fun parseTimeRangeAndSessionKey() {
+        assertEquals(LocalTime.of(7, 30), ScheduleLogic.parseTimeRange("07:30-09:10 WIB")?.first)
+        assertEquals(LocalTime.of(9, 10), ScheduleLogic.parseTimeRange("07:30-09:10 WIB")?.second)
+        assertEquals("07:30-09:10", ScheduleLogic.timeRangeKey("07:30 - 09:10 WIB"))
+        assertNull(ScheduleLogic.timeRangeKey("07:30"))
+        // 2026-12-22 is a Tuesday (2).
+        assertEquals(2, ScheduleLogic.weekdayOfDate("2026-12-22"))
+        assertEquals("2|07:30-09:10", ScheduleLogic.sessionKey("2026-12-22", item()))
+    }
+
+    @Test
+    fun selectionByClassIdOrDaySession() {
+        val date = "2026-12-22"
+        val morning = item(idkelas = "K1", ridruang = "R1", jam = "08:50-10:30 WIB")
+        val afternoon = item(idkelas = "K1", ridruang = "R2", jam = "15:10-17:00 WIB")
+
+        // Empty selection disables auto attendance for every class.
+        assertTrue(!ScheduleLogic.isSelectedForAuto(date, morning, emptySet(), emptySet()))
+
+        // Method 1: idkelas matches both sessions of the class.
+        assertTrue(ScheduleLogic.isSelectedForAuto(date, morning, setOf("K1"), emptySet()))
+        assertTrue(ScheduleLogic.isSelectedForAuto(date, afternoon, setOf("K1"), emptySet()))
+
+        // Method 2: weekday + session matches only the chosen time slot.
+        val morningSession = ScheduleLogic.sessionKey(date, morning)!!
+        val selectedSessions = setOf(morningSession)
+        assertTrue(ScheduleLogic.isSelectedForAuto(date, morning, emptySet(), selectedSessions))
+        assertTrue(!ScheduleLogic.isSelectedForAuto(date, afternoon, emptySet(), selectedSessions))
+
+        // A different weekday with the same time range does not match.
+        assertTrue(!ScheduleLogic.isSelectedForAuto("2026-12-23", morning, emptySet(), selectedSessions))
+    }
 }

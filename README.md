@@ -18,6 +18,14 @@ Two implementations are in this repository:
 - Uses the campus coordinates hardcoded in the reference APK (`-8.1621359, 113.7210177`,
   sent as `longitude,latitude`) and the device's current public IP (`api.ipify.org`) and local IPv4.
 - Skips classes that are already attended (`waktukehadiran` non-empty) or already submitted.
+- Selective auto attendance: users choose which classes are auto-attended using either:
+  1. **Class ID (`idkelas`)** — matches every schedule row with that class ID (preferred; survives
+     room/time changes). Users can pick IDs from the fetched schedule or add them manually; no extra
+     API key is required because the SISTER login token already gives access to the schedule.
+  2. **Weekday + session time range** — matches only the selected weekday and start-end time
+     (for example Tuesday 08:50-10:30, not Tuesday 15:10-17:00). This is the backup method; if the
+     schedule changes time, the selection stops matching and must be updated or checked in manually.
+- If no class ID or weekday/session is selected, auto attendance is effectively disabled.
 - Daily schedule refresh alarm at 00:02 + WorkManager 15-minute safety-net/refresh.
 - Reschedules alarms after reboot/app update (`BootReceiver`).
 - Reference-style blue UI: splash, login, home with profile card + menu grid + week strip + schedule
@@ -56,6 +64,8 @@ flutter build ios --no-codesign    # iOS (on macOS with Xcode)
 ```
 
 Flutter scaffold notes:
+- Selective auto attendance is also implemented in `flutter_app/`: the "Pilih Kelas Auto Presensi"
+  screen supports manual `idkelas` entry plus weekday + session selection.
 - Shared core in `flutter_app/lib/core/`: `crypto.dart` (wire-compatible AES/HMAC), `api_client.dart`,
   `models.dart`, `schedule_logic.dart`.
 - `lib/prefs.dart` stores the session and settings locally.
@@ -69,8 +79,10 @@ Flutter scaffold notes:
 1. Install the APK and open the app.
 2. Grant notification permission and allow exact alarms (Akun → "Izin Notifikasi & Alarm" or Presensi → "Minta Izin").
 3. Login with SISTER credentials.
-4. Turn on "Auto Presensi" on the Presensi tab or Akun tab.
-5. Keep the app installed (battery optimization exemption recommended for reliable alarms).
+4. Open **Pilih Kelas Auto Presensi** (Presensi tab or Akun tab in native Android; Home button in
+   Flutter) and choose class ID(s) and/or weekday + session time(s).
+5. Turn on "Auto Presensi" on the Presensi tab or Akun tab.
+6. Keep the app installed (battery optimization exemption recommended for reliable alarms).
 
 ## Notes / Limitations
 - No QR scanning or biometric prompt; submissions use the schedule-room flow (`stsjenisabsensi=7`),

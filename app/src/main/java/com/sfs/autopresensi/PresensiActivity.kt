@@ -1,5 +1,6 @@
 package com.sfs.autopresensi
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -56,6 +57,11 @@ class PresensiActivity : AppCompatActivity() {
     }
 
     private fun applyAutoSwitch(enabled: Boolean) {
+        if (enabled && !prefs.hasAutoSelection) {
+            swAuto.bindSwitch(false) { applyAutoSwitch(it) }
+            showToast("Pilih kelas atau hari/sesi terlebih dahulu")
+            return
+        }
         setAutoEnabled(
             prefs = prefs,
             enabled = enabled,
@@ -75,6 +81,9 @@ class PresensiActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.btnPermissions).setOnClickListener { AppPermissions.request(this) }
+        findViewById<Button>(R.id.btnSelectClasses).setOnClickListener {
+            startActivity(Intent(this, AutoSelectionActivity::class.java))
+        }
         findViewById<View>(R.id.fb_qr_code).setOnClickListener { confirmNearestPendingClass() }
         findViewById<View>(R.id.file_qr_code).setOnClickListener { showLogsDialog(prefs) }
         findViewById<View>(R.id.im_log_offline).setOnClickListener { showLogsDialog(prefs) }
@@ -84,7 +93,8 @@ class PresensiActivity : AppCompatActivity() {
         swAuto.bindSwitch(prefs.autoEnabled) { enabled -> applyAutoSwitch(enabled) }
         tvPermission.text = AppPermissions.summary(this)
         val state = if (prefs.autoEnabled) "Aktif" else "Nonaktif"
-        tvAutoStatus.text = "$state • presensi otomatis dikirim saat jam mulai kelas (stsjenisabsensi 7)"
+        val selection = "${prefs.selectedClassIds.size} ID kelas • ${prefs.selectedSessions.size} hari/sesi"
+        tvAutoStatus.text = "$state • $selection • presensi otomatis saat jam mulai kelas"
         tvLogs.text = prefs.logs().lineSequence().take(5).joinToString("\n").ifBlank { "-" }
     }
 

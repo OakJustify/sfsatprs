@@ -96,6 +96,7 @@ object Scheduler {
     ): Triple<ScheduleItem, String, Long>? {
         val key = ScheduleLogic.classKey(date, item)
         if (item.attended || prefs.isSubmitted(key)) return null
+        if (!prefs.isSelectedForAuto(date, item)) return null
         val triggerAt = ScheduleLogic.triggerAtMillis(date, item) ?: return null
         if (triggerAt <= now) return null
         return Triple(item, key, triggerAt)

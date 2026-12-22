@@ -119,6 +119,11 @@ fun AppCompatActivity.setAutoEnabled(
     onStart: (String) -> Unit = {},
     onDone: (String) -> Unit
 ) {
+    if (enabled && !prefs.hasAutoSelection) {
+        prefs.autoEnabled = false
+        onDone("Pilih minimal satu kelas atau hari/sesi terlebih dahulu")
+        return
+    }
     prefs.autoEnabled = enabled
     if (!enabled) {
         Scheduler.cancelAll(applicationContext)
