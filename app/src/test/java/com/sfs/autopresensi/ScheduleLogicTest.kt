@@ -1,0 +1,87 @@
+package com.sfs.autopresensi
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalTime
+
+class ScheduleLogicTest {
+
+    private fun item(
+        idkelas: String = "K1",
+        ridruang: String = "R1",
+        idruang: String = "IR1",
+        jam: String = "07:30-09:10 WIB",
+        waktu: String = ""
+    ) = ScheduleItem(
+        idkelas = idkelas,
+        ridkelas = "RK1",
+        idruang = idruang,
+        ridruang = ridruang,
+        namakelas = "A",
+        namamatakuliah = "Algoritma",
+        namaruang = "R1-Gedung",
+        jamperkuliahan = jam,
+        tglperkuliahan = "2026-12-22",
+        tglabsen = "",
+        waktukehadiran = waktu,
+        jurnal = "",
+        linkmmp = "",
+        kelompokkegiatanmatakuliah = ""
+    )
+
+    @Test
+    fun parsesStartTimeFormats() {
+        assertEquals(LocalTime.of(7, 30), ScheduleLogic.parseStartTime("07:30-09:10 WIB"))
+        assertEquals(LocalTime.of(13, 0), ScheduleLogic.parseStartTime("13:00 - 14:40"))
+        assertEquals(LocalTime.of(8, 5), ScheduleLogic.parseStartTime("08.05-09.45 WIB"))
+        assertNull(ScheduleLogic.parseStartTime(""))
+        assertNull(ScheduleLogic.parseStartTime("tidak ada jam"))
+    }
+
+    @Test
+    fun triggerTimeIsJakartaTime() {
+        val trigger = ScheduleLogic.triggerAtMillis("2026-12-22", item())
+        val expected = java.time.LocalDate.parse("2026-12-22")
+            .atTime(7, 30)
+            .atZone(ScheduleLogic.JAKARTA)
+            .toInstant()
+            .toEpochMilli()
+        assertEquals(expected, trigger)
+    }
+
+    @Test
+    fun classKeyUsesDateClassRoomAndStartTime() {
+        val a = item()
+        val b = item(idruang = "OTHER") // ridruang wins, so same key
+        assertEquals(ScheduleLogic.classKey("2026-12-22", a), ScheduleLogic.classKey("2026-12-22", b))
+        val c = item(ridruang = "R2")
+        assertTrue(ScheduleLogic.classKey("2026-12-22", a) != ScheduleLogic.classKey("2026-12-22", c))
+    }
+
+    @Test
+    fun attendanceRoomIdFallsBackToIdRuang() {
+        assertEquals("R1", item().attendanceRoomId)
+        assertEquals("IR1", item(ridruang = "").attendanceRoomId)
+    }
+
+    @Test
+    fun attendedFlagDetectsPresent() {
+        assertTrue(item(waktu = "07:31:00.000").attended)
+        assertTrue(!item(waktu = "").attended)
+        assertTrue(!item(waktu = "null").attended)
+    }
+
+    @Test
+    fun scheduleJsonRoundTrip() {
+        val list = listOf(item(), item(idkelas = "K2", ridruang = "R2", jam = "09:30-11:10 WIB"))
+        val restored = ScheduleLogic.fromJson(ScheduleLogic.toJson(list))
+        assertEquals(2, restored.size)
+        assertEquals("K1", restored[0].idkelas)
+        assertEquals("R2", restored[1].attendanceRoomId)
+        assertEquals(list[1].jamperkuliahan, restored[1].jamperkuliahan)
+        assertNotNull(ScheduleLogic.triggerAtMillis("2026-12-22", restored[1]))
+    }
+}
