@@ -39,7 +39,7 @@ class LoginActivity : AppCompatActivity() {
         tvShowHide = findViewById(R.id.tv_show_hide)
         tvStatus = findViewById(R.id.tv_status)
         findViewById<TextView>(R.id.tv_versi).text =
-            "v${BuildConfigHelper.versionName}  •  Auto Presensi"
+            "v${BuildConfigHelper.versionName}  •  SFS AutoPresensi"
     }
 
     private fun populateSavedUsername() {

@@ -44,7 +44,7 @@ class AttendanceWorker(
             if (roomId.isBlank()) {
                 val message = "id ruang kosong untuk ${match.namamatakuliah}"
                 prefs.log("Gagal presensi: $message")
-                notify(applicationContext, "Auto Presensi", message)
+                notify(applicationContext, "SFS AutoPresensi", message)
                 return Result.success()
             }
 
@@ -78,7 +78,7 @@ class AttendanceWorker(
     private fun handleFailure(prefs: Prefs, error: Exception): Result {
         prefs.log("Presensi gagal (${error.shortMessage()}); akan dicoba lagi")
         if (runAttemptCount < MAX_ATTEMPTS) return Result.retry()
-        notify(applicationContext, "Auto Presensi Gagal", error.shortMessage())
+        notify(applicationContext, "SFS AutoPresensi Gagal", error.shortMessage())
         return Result.failure()
     }
 
@@ -96,7 +96,7 @@ class AttendanceWorker(
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (!canPostNotifications(manager)) return
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Auto Presensi", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, "SFS AutoPresensi", NotificationManager.IMPORTANCE_DEFAULT)
             )
 
             val intent = Intent(context, MainActivity::class.java).apply {

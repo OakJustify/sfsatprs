@@ -132,10 +132,10 @@ class MainActivity : AppCompatActivity() {
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(24, 10, 24, 10)
+            setPadding(4, 8, 4, 8)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = 4
-                marginEnd = 4
+                marginStart = 2
+                marginEnd = 2
             }
             background = dayCellBackground(isSelected, isToday)
             addView(dayNameView(date, isSelected))
@@ -162,6 +162,8 @@ class MainActivity : AppCompatActivity() {
         TextView(this).apply {
             text = ScheduleLogic.shortDayName(date.dayOfWeek)
             textSize = 11f
+            isSingleLine = true
+            gravity = Gravity.CENTER
             setTextColor(if (selected) Color.WHITE else ContextCompat.getColor(context, R.color.colorPrimary))
         }
 
@@ -169,6 +171,8 @@ class MainActivity : AppCompatActivity() {
         TextView(this).apply {
             text = date.dayOfMonth.toString()
             textSize = 16f
+            isSingleLine = true
+            gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(if (selected) Color.WHITE else ContextCompat.getColor(context, R.color.colorBlue))
         }
@@ -198,7 +202,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindInfoButton() {
         findViewById<View>(R.id.im_notif).setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("Info Auto Presensi")
+                .setTitle("Info SFS AutoPresensi")
                 .setMessage(buildInfoMessage())
                 .setPositiveButton("Tutup", null)
                 .show()
