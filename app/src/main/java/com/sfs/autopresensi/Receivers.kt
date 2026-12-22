@@ -6,22 +6,20 @@ import android.content.Intent
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val prefs = Prefs(context)
-        if (!prefs.autoEnabled) return
+        if (!Prefs(context).autoEnabled) return
 
-        val type = intent.getStringExtra(Scheduler.EXTRA_TYPE) ?: return
-        when (type) {
-            Scheduler.TYPE_CLASS -> {
-                val key = intent.getStringExtra(Scheduler.EXTRA_KEY) ?: return
-                val date = intent.getStringExtra(Scheduler.EXTRA_DATE) ?: ScheduleLogic.today()
-                val idkelas = intent.getStringExtra(Scheduler.EXTRA_IDKELAS) ?: ""
-                val room = intent.getStringExtra(Scheduler.EXTRA_ROOM) ?: ""
-                Scheduler.enqueueClassWork(context, key, date, idkelas, room)
-            }
-            Scheduler.TYPE_SYNC -> {
-                Scheduler.enqueueSyncNow(context)
-            }
+        when (intent.getStringExtra(Scheduler.EXTRA_TYPE)) {
+            Scheduler.TYPE_CLASS -> handleClassAlarm(context, intent)
+            Scheduler.TYPE_SYNC -> Scheduler.enqueueSyncNow(context)
         }
+    }
+
+    private fun handleClassAlarm(context: Context, intent: Intent) {
+        val key = intent.getStringExtra(Scheduler.EXTRA_KEY) ?: return
+        val date = intent.getStringExtra(Scheduler.EXTRA_DATE) ?: ScheduleLogic.today()
+        val idkelas = intent.getStringExtra(Scheduler.EXTRA_IDKELAS).orEmpty()
+        val room = intent.getStringExtra(Scheduler.EXTRA_ROOM).orEmpty()
+        Scheduler.enqueueClassWork(context, key, date, idkelas, room)
     }
 }
 
@@ -30,14 +28,14 @@ class BootReceiver : BroadcastReceiver() {
         val prefs = Prefs(context)
         if (!prefs.autoEnabled || prefs.token.isBlank()) return
 
-        if (prefs.lastScheduleDate == ScheduleLogic.today() && prefs.lastScheduleJson.isNotBlank()) {
+        val today = ScheduleLogic.today()
+        if (prefs.hasStoredScheduleFor(today)) {
             val items = ScheduleLogic.fromJson(prefs.lastScheduleJson)
-            Scheduler.scheduleForToday(context, prefs.lastScheduleDate, items)
-            Scheduler.scheduleDailySync(context, prefs.lastScheduleDate)
-        }
-        Scheduler.ensurePeriodicSafetyNet(context)
-        if (prefs.lastScheduleDate != ScheduleLogic.today()) {
+            Scheduler.scheduleForToday(context, today, items)
+            Scheduler.scheduleDailySync(context, today)
+        } else {
             Scheduler.enqueueSyncNow(context)
         }
+        Scheduler.ensurePeriodicSafetyNet(context)
     }
 }

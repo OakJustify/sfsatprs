@@ -6,7 +6,10 @@ data class LoginSession(
     val token: String,
     val nim: String,
     val nama: String,
-    val thnakademik: String
+    val thnakademik: String,
+    val fakultas: String = "",
+    val prodi: String = "",
+    val foto: String = ""
 )
 
 data class ScheduleItem(

@@ -1,5 +1,6 @@
 package com.sfs.autopresensi
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -19,59 +20,66 @@ class AttendanceWorker(
         val token = prefs.token
         val thnakademik = prefs.thnakademik
         if (token.isBlank() || thnakademik.isBlank()) {
-            prefs.log("Auto presensi batal: belum login")
-            return Result.success()
+            return skip(prefs, "Auto presensi batal: belum login")
         }
 
-        val key = inputData.getString(INPUT_KEY) ?: ""
-        val date = inputData.getString(INPUT_DATE) ?: ScheduleLogic.today()
-        val idkelas = inputData.getString(INPUT_IDKELAS) ?: ""
-        var room = inputData.getString(INPUT_ROOM) ?: ""
-
+        val key = inputData.getString(INPUT_KEY).orEmpty()
         if (key.isBlank()) return Result.success()
-        if (prefs.isSubmitted(key)) {
-            prefs.log("Lewati presensi (sudah terkirim): $key")
-            return Result.success()
-        }
+        if (prefs.isSubmitted(key)) return skip(prefs, "Lewati presensi (sudah terkirim): $key")
+
+        val date = inputData.getString(INPUT_DATE) ?: ScheduleLogic.today()
+        val idkelas = inputData.getString(INPUT_IDKELAS).orEmpty()
+        val fallbackRoom = inputData.getString(INPUT_ROOM).orEmpty()
 
         return try {
-            // Re-fetch today's schedule so we submit the latest room id and skip already-attended classes.
             val items = ApiClient.fetchSchedule(token, thnakademik, date)
             prefs.lastScheduleDate = date
             prefs.lastScheduleJson = ScheduleLogic.toJson(items)
 
-            val match = items.firstOrNull { item ->
-                ScheduleLogic.classKey(date, item) == key ||
-                    (idkelas.isNotBlank() && (item.idkelas == idkelas || item.ridkelas == idkelas))
-            }
+            val match = findMatchingClass(items, date, key, idkelas)
+            if (match == null) return skip(prefs, "Lewati presensi: kelas tidak ditemukan di jadwal ($idkelas)")
+            if (match.attended) return skip(prefs, "Lewati presensi: sudah presensi (${match.namamatakuliah})")
 
-            if (match == null) {
-                prefs.log("Lewati presensi: kelas tidak ditemukan di jadwal ($idkelas)")
-                return Result.success()
-            }
-            if (match.attended) {
-                prefs.log("Lewati presensi: sudah presensi (${match.namamatakuliah})")
-                return Result.success()
-            }
-            if (match.attendanceRoomId.isNotBlank()) room = match.attendanceRoomId
-            if (room.isBlank()) {
-                prefs.log("Gagal presensi: id ruang kosong (${match.namamatakuliah})")
-                notify(applicationContext, "Auto Presensi", "id ruang kosong untuk ${match.namamatakuliah}")
+            val roomId = match.attendanceRoomId.ifBlank { fallbackRoom }
+            if (roomId.isBlank()) {
+                val message = "id ruang kosong untuk ${match.namamatakuliah}"
+                prefs.log("Gagal presensi: $message")
+                notify(applicationContext, "Auto Presensi", message)
                 return Result.success()
             }
 
-            val message = ApiClient.submitAttendance(token, room)
+            val message = ApiClient.submitAttendance(token, roomId)
             prefs.markSubmitted(key)
             prefs.log("Presensi ${match.namamatakuliah}: $message")
             notify(applicationContext, "Presensi ${match.namamatakuliah}", message)
             Result.success()
         } catch (e: Exception) {
-            prefs.log("Presensi gagal (${e.message ?: e.javaClass.simpleName}); akan dicoba lagi")
-            if (runAttemptCount < 3) Result.retry() else {
-                notify(applicationContext, "Auto Presensi Gagal", e.message ?: "Terjadi kesalahan")
-                Result.failure()
-            }
+            handleFailure(prefs, e)
         }
+    }
+
+    private fun findMatchingClass(
+        items: List<ScheduleItem>,
+        date: String,
+        key: String,
+        idkelas: String
+    ): ScheduleItem? = items.firstOrNull { item ->
+        val sameKey = ScheduleLogic.classKey(date, item) == key
+        val sameClass = idkelas.isNotBlank() &&
+            (item.idkelas == idkelas || item.ridkelas == idkelas)
+        sameKey || sameClass
+    }
+
+    private fun skip(prefs: Prefs, message: String): Result {
+        prefs.log(message)
+        return Result.success()
+    }
+
+    private fun handleFailure(prefs: Prefs, error: Exception): Result {
+        prefs.log("Presensi gagal (${error.shortMessage()}); akan dicoba lagi")
+        if (runAttemptCount < MAX_ATTEMPTS) return Result.retry()
+        notify(applicationContext, "Auto Presensi Gagal", error.shortMessage())
+        return Result.failure()
     }
 
     companion object {
@@ -81,43 +89,41 @@ class AttendanceWorker(
         const val INPUT_IDKELAS = "idkelas"
         const val INPUT_ROOM = "room"
 
+        private const val MAX_ATTEMPTS = 3
         private const val CHANNEL_ID = "sfs_auto_attendance"
 
         fun notify(context: Context, title: String, text: String) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (!nm.areNotificationsEnabled()) return
-            }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!canPostNotifications(manager)) return
             manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Auto Presensi",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                )
+                NotificationChannel(CHANNEL_ID, "Auto Presensi", NotificationManager.IMPORTANCE_DEFAULT)
             )
+
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pi = PendingIntent.getActivity(
+            val pendingIntent = PendingIntent.getActivity(
                 context,
                 0,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = android.app.Notification.Builder(context, CHANNEL_ID)
+            val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(android.app.Notification.BigTextStyle().bigText(text))
-                .setContentIntent(pi)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .build()
-            try {
+            runCatching {
                 manager.notify((System.currentTimeMillis() and 0xffff).toInt(), notification)
-            } catch (_: SecurityException) {
-                // Notification permission revoked between check and notify.
             }
+        }
+
+        private fun canPostNotifications(manager: NotificationManager): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+            return manager.areNotificationsEnabled()
         }
     }
 }
@@ -130,17 +136,18 @@ class SyncWorker(
     override fun doWork(): Result {
         val prefs = Prefs(applicationContext)
         if (!prefs.autoEnabled || prefs.token.isBlank()) return Result.success()
-        val date = ScheduleLogic.today()
-
-        // Reschedule known alarms immediately, then refresh the schedule from the API so last-minute
-        // changes and already-attended state are picked up.
-        if (prefs.lastScheduleDate == date && prefs.lastScheduleJson.isNotBlank()) {
-            val items = ScheduleLogic.fromJson(prefs.lastScheduleJson)
-            Scheduler.scheduleForToday(applicationContext, date, items)
-            Scheduler.scheduleDailySync(applicationContext, date)
-        }
+        val today = ScheduleLogic.today()
+        rescheduleStoredAlarms(prefs, today)
 
         val result = Scheduler.syncFromNetwork(applicationContext, quiet = true)
-        return if (result.startsWith("Sinkron berhasil")) Result.success() else Result.retry()
+        return if (Scheduler.isSyncSuccess(result)) Result.success() else Result.retry()
+    }
+
+    private fun rescheduleStoredAlarms(prefs: Prefs, today: String) {
+        val hasStoredToday = prefs.lastScheduleDate == today && prefs.lastScheduleJson.isNotBlank()
+        if (!hasStoredToday) return
+        val items = ScheduleLogic.fromJson(prefs.lastScheduleJson)
+        Scheduler.scheduleForToday(applicationContext, today, items)
+        Scheduler.scheduleDailySync(applicationContext, today)
     }
 }

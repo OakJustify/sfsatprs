@@ -9,18 +9,37 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_logo_header"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
+            android:name=".SplashActivity"
+            android:exported="true"
+            android:theme="@style/AppTheme.Login">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".LoginActivity"
+            android:theme="@style/AppTheme.Login"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PresensiActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AkunActivity"
+            android:exported="false" />
 
         <receiver
             android:name=".AlarmReceiver"

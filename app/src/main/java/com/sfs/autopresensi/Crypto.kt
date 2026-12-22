@@ -50,27 +50,29 @@ object Crypto {
     }
 
     fun decrypt(encoded: String): String {
-        val clean = encoded.replace("\\n", "").trim()
-        val outer = String(Base64.decode(clean, Base64.DEFAULT), Charsets.UTF_8)
-        val obj = JSONObject(outer)
-        val iv = Base64.decode(obj.getString("iv"), Base64.DEFAULT)
-        val value = Base64.decode(obj.getString("value"), Base64.DEFAULT)
+        val outerJson = decodeBase64Text(encoded.replace("\\n", "").trim())
+        val secureData = JSONObject(outerJson)
+        val iv = Base64.decode(secureData.getString("iv"), Base64.DEFAULT)
+        val encryptedValue = Base64.decode(secureData.getString("value"), Base64.DEFAULT)
 
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
-        val plain = cipher.doFinal(value)
+        val plainBytes = cipher.doFinal(encryptedValue)
 
-        val quote = plain.indexOf(0x22.toByte())
-        require(quote >= 0) { "Unexpected decrypted payload format" }
-        var closeQuote = -1
-        for (i in quote + 1 until plain.size) {
-            if (plain[i] == 0x22.toByte()) {
-                closeQuote = i
-                break
-            }
-        }
-        val end = if (closeQuote > quote) closeQuote else plain.size - 1
-        val inner = String(plain.copyOfRange(quote + 1, end), Charsets.US_ASCII)
-        return String(Base64.decode(inner, Base64.DEFAULT), Charsets.UTF_8)
+        val innerBase64 = extractQuotedBase64(plainBytes)
+        return decodeBase64Text(innerBase64)
     }
+
+    private fun decodeBase64Text(value: String): String =
+        String(Base64.decode(value, Base64.DEFAULT), Charsets.UTF_8)
+
+    private fun extractQuotedBase64(bytes: ByteArray): String {
+        val openQuote = bytes.indexOf(QUOTE)
+        require(openQuote >= 0) { "Unexpected decrypted payload format" }
+        val closeQuote = (openQuote + 1 until bytes.size).firstOrNull { bytes[it] == QUOTE }
+        val end = closeQuote ?: (bytes.size - 1)
+        return String(bytes.copyOfRange(openQuote + 1, end), Charsets.US_ASCII)
+    }
+
+    private const val QUOTE: Byte = 0x22
 }

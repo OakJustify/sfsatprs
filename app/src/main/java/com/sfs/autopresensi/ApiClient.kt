@@ -1,6 +1,5 @@
 package com.sfs.autopresensi
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.Inet4Address
@@ -14,38 +13,37 @@ class ApiException(message: String) : Exception(message)
 data class HttpResult(val code: Int, val body: String)
 
 object ApiClient {
-    const val BASE_URL = "https://api-sister.unej.ac.id/"
-    const val API_VERSION = "MasFana"
+    private const val BASE_URL = "https://api-sister.unej.ac.id/"
+    private const val API_VERSION = "MasFana"
 
-    // Hardcoded UNEJ coordinates from GeoLocationServices in the reference APK (latitude, longitude).
-    const val CAMPUS_LATITUDE = "-8.1621359"
-    const val CAMPUS_LONGITUDE = "113.7210177"
+    // Hardcoded UNEJ coordinates from GeoLocationServices in the reference APK.
+    private const val CAMPUS_LATITUDE = "-8.1621359"
+    private const val CAMPUS_LONGITUDE = "113.7210177"
 
     // The reference app sends location as "longitude,latitude".
-    val CAMPUS_LOCATION = "$CAMPUS_LONGITUDE,$CAMPUS_LATITUDE"
+    private val CAMPUS_LOCATION = "$CAMPUS_LONGITUDE,$CAMPUS_LATITUDE"
+
+    private const val ACCEPT_FULL_JSON = "application/vnd.yourapi.v1.full+json"
+    private const val ACCEPT_JSON = "application/json"
 
     fun login(username: String, password: String): LoginSession {
         val payload = JSONObject()
             .put("username", username)
             .put("password", password)
             .toString()
-        val result = formPost(
+        val root = send(
             path = "login",
-            fields = mapOf("streams" to Crypto.encrypt(payload)),
-            headers = mapOf(
-                "Accept" to "application/vnd.yourapi.v1.full+json",
-                "User-Agent" to "Android Login"
-            )
+            payload = payload,
+            accept = ACCEPT_FULL_JSON,
+            userAgent = "Android Login"
         )
-        if (result.code !in 200..299) throw ApiException(extractError(result.body, result.code))
 
-        val root = JSONObject(result.body)
         if (!root.optBoolean("success", false)) {
             throw ApiException(root.str("message").ifBlank { "Login gagal" })
         }
-
         val streams = root.str("streams")
         if (streams.isBlank()) throw ApiException("Respons login tidak berisi data")
+
         val data = JSONObject(Crypto.decrypt(streams))
         val token = data.str("token")
         if (token.isBlank()) throw ApiException("Token login tidak ditemukan")
@@ -54,7 +52,10 @@ object ApiClient {
             token = token,
             nim = data.str("nim"),
             nama = data.str("nama"),
-            thnakademik = data.str("thnakademikaktif")
+            thnakademik = data.str("thnakademikaktif"),
+            fakultas = data.str("namafakultas"),
+            prodi = data.str("namaprogramstudi"),
+            foto = data.str("foto")
         )
     }
 
@@ -63,32 +64,22 @@ object ApiClient {
             .put("thnakademik", thnakademik)
             .put("tanggal", date)
             .toString()
-        val result = formPost(
+        val root = send(
             path = "perkuliahan/kehadiranbytgl",
-            fields = mapOf("streams" to Crypto.encrypt(payload)),
-            headers = mapOf(
-                "Accept" to "application/json",
-                "User-Agent" to "Android KehadiranByTanggal",
-                "Authorization" to "Bearer $token"
-            )
+            payload = payload,
+            accept = ACCEPT_JSON,
+            userAgent = "Android KehadiranByTanggal",
+            token = token
         )
-        if (result.code !in 200..299) throw ApiException(extractError(result.body, result.code))
 
-        val root = JSONObject(result.body)
         if (!root.optBoolean("success", true)) {
             throw ApiException(root.str("message").ifBlank { "Gagal mengambil jadwal" })
         }
-
-        val streams = root.str("streams")
-        if (streams.isBlank()) return emptyList()
-        val data = JSONObject(Crypto.decrypt(streams))
-        val array: JSONArray = data.optJSONArray("data") ?: return emptyList()
-        val items = ArrayList<ScheduleItem>(array.length())
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            items.add(ScheduleItem.fromJson(obj))
-        }
-        return items
+        val data = decryptStreams(root) ?: return emptyList()
+        val array = data.optJSONArray("data") ?: return emptyList()
+        return (0 until array.length())
+            .mapNotNull { array.optJSONObject(it) }
+            .map { ScheduleItem.fromJson(it) }
     }
 
     fun submitAttendance(token: String, idruang: String): String {
@@ -101,31 +92,46 @@ object ApiClient {
             .put("ippublik", fetchPublicIp())
             .put("stsfake", "false")
             .toString()
-
-        val result = formPost(
+        val root = send(
             path = "perkuliahan/insertkehadiran",
-            fields = mapOf("streams" to Crypto.encrypt(payload)),
-            headers = mapOf(
-                "Accept" to "application/json",
-                "User-Agent" to "Android insertkehadiran",
-                "Authorization" to "Bearer $token"
-            )
+            payload = payload,
+            accept = ACCEPT_JSON,
+            userAgent = "Android insertkehadiran",
+            token = token
         )
-        if (result.code !in 200..299) throw ApiException(extractError(result.body, result.code))
 
-        val root = JSONObject(result.body)
-        if (root.has("success") && !root.optBoolean("success", true)) {
-            throw ApiException(extractError(result.body, result.code))
-        }
+        val failed = root.has("success") && !root.optBoolean("success", true)
+        if (failed) throw ApiException(extractMessage(root))
 
-        val streams = root.str("streams")
-        if (streams.isNotBlank()) {
-            val data = JSONObject(Crypto.decrypt(streams))
-            val msg = data.str("messages").ifBlank { data.str("message") }
-            if (msg.isNotBlank()) return msg
-        }
-        return root.str("message").ifBlank { "Presensi berhasil" }
+        val message = decryptStreams(root)?.let { firstMessage(it) }.orEmpty()
+        return message.ifBlank { root.str("message").ifBlank { "Presensi berhasil" } }
     }
+
+    private fun send(
+        path: String,
+        payload: String,
+        accept: String,
+        userAgent: String,
+        token: String? = null
+    ): JSONObject {
+        val headers = buildMap {
+            put("Accept", accept)
+            put("User-Agent", userAgent)
+            if (!token.isNullOrBlank()) put("Authorization", "Bearer $token")
+        }
+        val result = formPost(path, mapOf("streams" to Crypto.encrypt(payload)), headers)
+        if (result.code !in 200..299) throw ApiException(extractError(result.body, result.code))
+        return JSONObject(result.body)
+    }
+
+    private fun decryptStreams(root: JSONObject): JSONObject? {
+        val streams = root.str("streams")
+        if (streams.isBlank()) return null
+        return JSONObject(Crypto.decrypt(streams))
+    }
+
+    private fun firstMessage(data: JSONObject): String =
+        data.str("messages").ifBlank { data.str("message") }
 
     private fun formPost(path: String, fields: Map<String, String>, headers: Map<String, String>): HttpResult {
         val conn = URL(BASE_URL + path).openConnection() as HttpURLConnection
@@ -145,7 +151,7 @@ object ApiClient {
 
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             return HttpResult(code, text)
         } finally {
             conn.disconnect()
@@ -169,59 +175,49 @@ object ApiClient {
     }
 
     private fun fetchPublicIp(): String {
-        val json = try {
-            httpGet("https://api.ipify.org/?format=json")
-        } catch (_: Exception) {
-            null
-        }
-        if (json != null) {
-            try {
-                val ip = JSONObject(json).str("ip").trim()
-                if (ip.isNotBlank()) return ip
-            } catch (_: Exception) {
-                // Fall through to plain-text endpoint.
-            }
-        }
-        try {
-            val ip = httpGet("https://api.ipify.org").trim()
-            if (ip.isNotBlank() && !ip.contains("<")) return ip
-        } catch (_: Exception) {
-            // Ignore and report below.
-        }
+        fetchIpJson()?.let { return it }
+        fetchIpPlainText()?.let { return it }
         throw ApiException("Tidak dapat mengambil IP publik")
     }
 
+    private fun fetchIpJson(): String? {
+        return runCatching {
+            val json = httpGet("https://api.ipify.org/?format=json")
+            JSONObject(json).str("ip").trim().takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private fun fetchIpPlainText(): String? {
+        return runCatching {
+            httpGet("https://api.ipify.org").trim().takeIf { it.isNotBlank() && !it.contains("<") }
+        }.getOrNull()
+    }
+
     private fun localIpAddress(): String {
-        return try {
+        return runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return ""
-            for (ni in Collections.list(interfaces)) {
-                if (!ni.isUp) continue
-                for (address in Collections.list(ni.inetAddresses)) {
-                    if (!address.isLoopbackAddress && address is Inet4Address) {
-                        return address.hostAddress ?: ""
-                    }
-                }
-            }
-            ""
-        } catch (_: Exception) {
-            ""
-        }
+            Collections.list(interfaces)
+                .filter { it.isUp }
+                .flatMap { Collections.list(it.inetAddresses) }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { !it.isLoopbackAddress }
+                ?.hostAddress
+                .orEmpty()
+        }.getOrDefault("")
     }
 
     private fun extractError(body: String, code: Int): String {
-        return try {
+        return runCatching {
             val root = JSONObject(body)
-            val streams = root.str("streams")
-            if (streams.isNotBlank()) {
-                val data = JSONObject(Crypto.decrypt(streams))
-                val msg = data.str("messages").ifBlank { data.str("message") }
-                if (msg.isNotBlank()) return msg
+            decryptStreams(root)?.let { firstMessage(it) }.orEmpty().ifBlank {
+                root.str("message").ifBlank { root.str("msg") }.ifBlank { "HTTP $code" }
             }
-            root.str("message")
-                .ifBlank { root.str("msg") }
-                .ifBlank { "HTTP $code" }
-        } catch (_: Exception) {
-            "HTTP $code"
-        }
+        }.getOrDefault("HTTP $code")
+    }
+
+    private fun extractMessage(root: JSONObject): String {
+        return decryptStreams(root)?.let { firstMessage(it) }.orEmpty()
+            .ifBlank { root.str("message") }
+            .ifBlank { "Gagal memproses permintaan" }
     }
 }

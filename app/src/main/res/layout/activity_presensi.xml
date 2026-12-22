@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/mapContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@+id/panelPresensi"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <com.sfs.autopresensi.CampusMapView
+            android:id="@+id/mapView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tv_accuracy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/rounded_white_90"
+            android:paddingStart="14dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="8dp"
+            android:text="Akurat Sampai 50 meter"
+            android:textColor="#ff000000"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/im_log_offline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
+            android:background="#d5ffffff"
+            android:contentDescription="Log"
+            android:padding="6dp"
+            android:src="@drawable/ic_log_lokasi" />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fb_qr_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="56dp"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="Presensi manual"
+            android:padding="10dp"
+            app:backgroundTint="#ffffffff"
+            app:fabCustomSize="70dp"
+            app:maxImageSize="36dp"
+            app:srcCompat="@drawable/ic_qrcode_new"
+            app:tint="@color/colorBlue" />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/file_qr_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="56dp"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="Log aktivitas"
+            android:padding="10dp"
+            app:backgroundTint="#ffffffff"
+            app:fabCustomSize="70dp"
+            app:maxImageSize="36dp"
+            app:srcCompat="@drawable/ic_file"
+            app:tint="@color/colorBlue" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/panelPresensi"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="#ffffffff"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        app:layout_constraintBottom_toTopOf="@+id/bottomNavView_bar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Auto Presensi"
+                android:textColor="@color/colorPrimary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/swAuto"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Aktif" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvAutoStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Presensi otomatis dikirim saat jam mulai kelas (stsjenisabsensi 7)."
+            android:textColor="@color/colorSilver"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvPermission"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#ff666666"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnSync"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/rounded_button_blue"
+                android:text="Sinkron Jadwal"
+                android:textAllCaps="false"
+                android:textColor="@color/colorText_white"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnPermissions"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/strokebutton_green"
+                android:text="Minta Izin"
+                android:textAllCaps="false"
+                android:textColor="@color/colorGreen"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvLogs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/rounded_background_et_main"
+            android:fontFamily="monospace"
+            android:maxLines="5"
+            android:padding="8dp"
+            android:scrollbars="vertical"
+            android:text="-"
+            android:textColor="@color/colorText_black"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNavView_bar"
+        android:layout_width="0dp"
+        android:layout_height="52dp"
+        android:background="#ffffffff"
+        app:itemIconTint="@drawable/bottom_navigation_selected_icon"
+        app:itemTextColor="@drawable/bottom_navigation_selected_text"
+        app:labelVisibilityMode="labeled"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:menu="@menu/new_bottom_navigation_menu" />
+</androidx.constraintlayout.widget.ConstraintLayout>

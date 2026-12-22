@@ -1,205 +1,292 @@
 package com.sfs.autopresensi
 
-import android.Manifest
-import android.app.Activity
-import android.app.AlarmManager
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.provider.Settings
-import android.widget.Button
-import android.widget.EditText
-import android.widget.Switch
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.concurrent.Executors
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
-    private lateinit var etUsername: EditText
-    private lateinit var etPassword: EditText
-    private lateinit var btnLogin: Button
-    private lateinit var btnLogout: Button
-    private lateinit var swAuto: Switch
-    private lateinit var tvStatus: TextView
-    private lateinit var tvPermission: TextView
-    private lateinit var tvSchedule: TextView
-    private lateinit var tvLogs: TextView
+    private lateinit var scheduleAdapter: JadwalAdapter
+    private lateinit var rcJadwal: RecyclerView
+    private lateinit var tvNoData: TextView
+    private lateinit var tvLabelTanggal: TextView
+    private lateinit var tvLastSync: TextView
+    private lateinit var dayStrip: LinearLayout
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private var selectedDate: String = ScheduleLogic.today()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        selectedDate = ScheduleLogic.today()
 
-        etUsername = findViewById(R.id.etUsername)
-        etPassword = findViewById(R.id.etPassword)
-        btnLogin = findViewById(R.id.btnLogin)
-        btnLogout = findViewById(R.id.btnLogout)
-        swAuto = findViewById(R.id.swAuto)
-        tvStatus = findViewById(R.id.tvStatus)
-        tvPermission = findViewById(R.id.tvPermission)
-        tvSchedule = findViewById(R.id.tvSchedule)
-        tvLogs = findViewById(R.id.tvLogs)
-
-        etUsername.setText(prefs.username)
-        swAuto.isChecked = prefs.autoEnabled
-
-        btnLogin.setOnClickListener { doLogin() }
-        btnLogout.setOnClickListener { doLogout() }
-
-        swAuto.setOnCheckedChangeListener { _, checked ->
-            prefs.autoEnabled = checked
-            if (checked) {
-                requestExactAlarmPermissionIfNeeded()
-                executor.execute {
-                    Scheduler.syncFromNetwork(applicationContext)
-                    runOnUiThread { refreshUi() }
-                }
-            } else {
-                Scheduler.cancelAll(applicationContext)
-                prefs.log("Auto presensi dimatikan")
-                refreshUi()
-            }
-        }
-
-        findViewById<Button>(R.id.btnSync).setOnClickListener {
-            if (prefs.token.isBlank()) {
-                tvStatus.text = "Login terlebih dahulu"
-                return@setOnClickListener
-            }
-            tvStatus.text = "Menyinkronkan..."
-            executor.execute {
-                val message = Scheduler.syncFromNetwork(applicationContext)
-                runOnUiThread {
-                    tvStatus.text = message
-                    refreshUi()
-                }
-            }
-        }
-
-        findViewById<Button>(R.id.btnPermissions).setOnClickListener {
-            requestNotificationPermission()
-            requestExactAlarmPermissionIfNeeded()
-        }
-
-        refreshUi()
+        bindHeader()
+        bindMenu()
+        bindCalendar()
+        bindSchedule()
+        bindSyncButton()
+        bindInfoButton()
+        setupBottomNav(findViewById<BottomNavigationView>(R.id.bottomNavView_bar), R.id.nav_home)
+        refreshHeader()
+        renderDayStrip()
+        loadScheduleFor(selectedDate, useCache = true)
     }
 
     override fun onResume() {
         super.onResume()
-        refreshUi()
+        if (redirectToLoginIfNeeded(prefs)) return
+        refreshHeader()
+        if (selectedDate == ScheduleLogic.today()) {
+            loadScheduleFor(selectedDate, useCache = true)
+        }
     }
 
-    private fun doLogin() {
-        val username = etUsername.text.toString().trim()
-        val password = etPassword.text.toString()
-        if (username.isBlank() || password.isBlank()) {
-            tvStatus.text = "Username dan password wajib diisi"
+    private fun bindHeader() {
+        findViewById<View>(R.id.im_scan).setOnClickListener {
+            startActivity(Intent(this, PresensiActivity::class.java))
+        }
+    }
+
+    private fun refreshHeader() {
+        findViewById<TextView>(R.id.tv_nama).text = prefs.nama.ifBlank { "-" }
+        findViewById<TextView>(R.id.tv_nim).text = prefs.nim.ifBlank { "-" }
+        findViewById<ImageView>(R.id.imageView6).loadAvatar(prefs.foto)
+    }
+
+    private fun bindMenu() {
+        val entries = listOf(
+            MenuEntry("Kehadiran", R.drawable.ic_kehadiran, "kehadiran"),
+            MenuEntry("Jadwal", R.drawable.ic_jadwal, "jadwal"),
+            MenuEntry("E-Learning", R.drawable.ic_elearning, "elearning"),
+            MenuEntry("Hasil Studi", R.drawable.ic_hasil_studi, "hasil"),
+            MenuEntry("Transkrip", R.drawable.ic_transkrip, "transkrip"),
+            MenuEntry("Cek Kuota", R.drawable.ic_cek_kuota, "kuota"),
+            MenuEntry("Event", R.drawable.ic_ormawa, "event"),
+            MenuEntry("More", R.drawable.ic_more, "more")
+        )
+        val rcMenu = findViewById<RecyclerView>(R.id.rc_menu)
+        rcMenu.layoutManager = GridLayoutManager(this, 4)
+        rcMenu.setHasFixedSize(true)
+        rcMenu.adapter = MenuAdapter(entries, ::onMenuClick)
+    }
+
+    private fun onMenuClick(entry: MenuEntry) {
+        when (entry.action) {
+            "jadwal", "kehadiran" -> showTodaySchedule()
+            "more" -> startActivity(Intent(this, AkunActivity::class.java))
+            else -> showToast("${entry.label}: belum tersedia di mode auto presensi")
+        }
+    }
+
+    private fun showTodaySchedule() {
+        selectedDate = ScheduleLogic.today()
+        renderDayStrip()
+        loadScheduleFor(selectedDate, useCache = false)
+    }
+
+    private fun bindCalendar() {
+        tvLabelTanggal = findViewById(R.id.label_tanggal)
+        dayStrip = findViewById(R.id.dayStrip)
+        findViewById<View>(R.id.tv_kalender).setOnClickListener {
+            showToast("Kalender akademik tersedia di aplikasi SISTER")
+        }
+    }
+
+    private fun renderDayStrip() {
+        dayStrip.removeAllViews()
+        val today = LocalDate.now(ScheduleLogic.JAKARTA)
+        val selected = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(today)
+
+        (-3L..3L).forEach { offset ->
+            val date = selected.plusDays(offset)
+            dayStrip.addView(createDayCell(date, selected, today))
+        }
+
+        val labelFormat = DateTimeFormatter.ofPattern("MMMM, yyyy", Locale("id", "ID"))
+        tvLabelTanggal.text = selected.format(labelFormat)
+    }
+
+    private fun createDayCell(date: LocalDate, selected: LocalDate, today: LocalDate): LinearLayout {
+        val isSelected = date == selected
+        val isToday = date == today
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(24, 10, 24, 10)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = 4
+                marginEnd = 4
+            }
+            background = dayCellBackground(isSelected, isToday)
+            addView(dayNameView(date, isSelected))
+            addView(dayNumberView(date, isSelected))
+            setOnClickListener { selectDate(date) }
+        }
+        return cell
+    }
+
+    private fun dayCellBackground(selected: Boolean, today: Boolean): GradientDrawable {
+        val color = when {
+            selected -> ContextCompat.getColor(this, R.color.colorBlue)
+            today -> ContextCompat.getColor(this, R.color.day_today_background)
+            else -> Color.TRANSPARENT
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f * resources.displayMetrics.density
+            setColor(color)
+        }
+    }
+
+    private fun dayNameView(date: LocalDate, selected: Boolean): TextView =
+        TextView(this).apply {
+            text = ScheduleLogic.shortDayName(date.dayOfWeek)
+            textSize = 11f
+            setTextColor(if (selected) Color.WHITE else ContextCompat.getColor(context, R.color.colorPrimary))
+        }
+
+    private fun dayNumberView(date: LocalDate, selected: Boolean): TextView =
+        TextView(this).apply {
+            text = date.dayOfMonth.toString()
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(if (selected) Color.WHITE else ContextCompat.getColor(context, R.color.colorBlue))
+        }
+
+    private fun selectDate(date: LocalDate) {
+        selectedDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        renderDayStrip()
+        loadScheduleFor(selectedDate, useCache = selectedDate == ScheduleLogic.today())
+    }
+
+    private fun bindSchedule() {
+        rcJadwal = findViewById(R.id.rc_jadwal_sekarang)
+        tvNoData = findViewById(R.id.tv_no_data)
+        tvLastSync = findViewById(R.id.tv_last_sync)
+        scheduleAdapter = JadwalAdapter(prefs) { confirmManualPresensi(it) }
+        rcJadwal.layoutManager = LinearLayoutManager(this)
+        rcJadwal.setHasFixedSize(false)
+        rcJadwal.adapter = scheduleAdapter
+    }
+
+    private fun bindSyncButton() {
+        findViewById<View>(R.id.tv_lihat_jadwal).setOnClickListener {
+            loadScheduleFor(selectedDate, useCache = false, forceRefresh = true)
+        }
+    }
+
+    private fun bindInfoButton() {
+        findViewById<View>(R.id.im_notif).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Info Auto Presensi")
+                .setMessage(buildInfoMessage())
+                .setPositiveButton("Tutup", null)
+                .show()
+        }
+    }
+
+    private fun buildInfoMessage(): String {
+        val autoStatus = if (prefs.autoEnabled) "AKTIF" else "NONAKTIF"
+        return buildString {
+            appendLine("Login: ${prefs.nama.ifBlank { "-" }} (${prefs.nim.ifBlank { "-" }})")
+            appendLine("Tahun akademik: ${prefs.thnakademik.ifBlank { "-" }}")
+            appendLine("Auto presensi: $autoStatus")
+            appendLine()
+            append("Log:\n")
+            append(prefs.logs().ifBlank { "-" })
+        }
+    }
+
+    private fun loadScheduleFor(date: String, useCache: Boolean, forceRefresh: Boolean = false) {
+        val today = ScheduleLogic.today()
+        if (useCache && date == today && prefs.hasStoredScheduleFor(today)) {
+            showSchedule(ScheduleLogic.fromJson(prefs.lastScheduleJson))
             return
         }
-        btnLogin.isEnabled = false
-        tvStatus.text = "Login..."
+        if (prefs.token.isBlank()) return
 
-        executor.execute {
-            try {
-                val session = ApiClient.login(username, password)
-                prefs.token = session.token
-                prefs.nim = session.nim
-                prefs.nama = session.nama
-                prefs.thnakademik = session.thnakademik
-                prefs.username = username
-                prefs.log("Login berhasil: ${session.nama} (${session.nim})")
-                val message = Scheduler.syncFromNetwork(applicationContext)
-                runOnUiThread {
-                    btnLogin.isEnabled = true
-                    etPassword.setText("")
-                    tvStatus.text = "Login berhasil: ${session.nama}. $message"
-                    refreshUi()
+        tvLastSync.text = "Memuat jadwal..."
+        Async.run({ ApiClient.fetchSchedule(prefs.token, prefs.thnakademik, date) }) { result ->
+            result
+                .onSuccess { items ->
+                    if (date == today) persistTodaySchedule(date, items)
+                    if (forceRefresh) prefs.log("Sinkron manual $date: ${items.size} kelas")
+                    if (selectedDate == date) showSchedule(items)
                 }
-            } catch (e: Exception) {
-                prefs.log("Login gagal: ${e.message ?: e.javaClass.simpleName}")
-                runOnUiThread {
-                    btnLogin.isEnabled = true
-                    tvStatus.text = "Login gagal: ${e.message ?: e.javaClass.simpleName}"
-                    refreshUi()
+                .onFailure { error ->
+                    if (selectedDate == date) {
+                        tvLastSync.text = "Gagal memuat jadwal: ${error.shortMessage()}"
+                    }
                 }
-            }
         }
     }
 
-    private fun doLogout() {
-        Scheduler.cancelAll(applicationContext)
-        prefs.autoEnabled = false
-        prefs.clearSession()
-        swAuto.isChecked = false
-        prefs.log("Logout")
-        refreshUi()
+    private fun persistTodaySchedule(date: String, items: List<ScheduleItem>) {
+        prefs.lastScheduleDate = date
+        prefs.lastScheduleJson = ScheduleLogic.toJson(items)
+        if (!prefs.autoEnabled) return
+        Scheduler.scheduleForToday(applicationContext, date, items)
+        Scheduler.scheduleDailySync(applicationContext, date)
+        Scheduler.ensurePeriodicSafetyNet(applicationContext)
     }
 
-    private fun refreshUi() {
-        val loggedIn = prefs.token.isNotBlank()
-        if (loggedIn) {
-            tvStatus.text = "Login: ${prefs.nama} (${prefs.nim})\nTahun akademik: ${prefs.thnakademik}"
-            btnLogout.visibility = android.view.View.VISIBLE
-            btnLogin.text = "Login Ulang"
-        } else {
-            tvStatus.text = "Belum login"
-            btnLogout.visibility = android.view.View.GONE
-            btnLogin.text = "Login"
-        }
+    private fun showSchedule(items: List<ScheduleItem>) {
+        scheduleAdapter.submit(selectedDate, items)
+        tvNoData.isVisible = items.isEmpty()
+        rcJadwal.isVisible = items.isNotEmpty()
 
-        val exactOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
-        } else {
-            true
-        }
-        val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        tvPermission.text = "Notifikasi: ${if (notifOk) "diizinkan" else "belum diizinkan"}  •  Alarm tepat: ${if (exactOk) "diizinkan" else "belum diizinkan (pakai mode perkiraan)"}"
-
-        val today = ScheduleLogic.today()
-        val scheduleText = if (prefs.lastScheduleDate == today && prefs.lastScheduleJson.isNotBlank()) {
-            val items = ScheduleLogic.fromJson(prefs.lastScheduleJson)
-            if (items.isEmpty()) {
-                "Tidak ada jadwal untuk $today"
-            } else {
-                items.sortedBy { ScheduleLogic.parseStartTime(it.jamperkuliahan) ?: java.time.LocalTime.MAX }
-                    .joinToString("\n\n") { ScheduleLogic.displayLine(today, it, prefs) }
-            }
-        } else {
-            "Belum ada data untuk $today. Login lalu sinkronkan."
-        }
-        tvSchedule.text = scheduleText
-
-        val logs = prefs.logs()
-        tvLogs.text = logs.ifBlank { "-" }
+        val now = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.US).format(Date())
+        val autoStatus = if (prefs.autoEnabled) "AKTIF" else "NONAKTIF"
+        tvLastSync.text = "Terakhir sinkron $now  •  Auto presensi: $autoStatus"
     }
 
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+    private fun confirmManualPresensi(item: ScheduleItem) {
+        val key = ScheduleLogic.classKey(selectedDate, item)
+        if (item.attended) {
+            showToast("${item.namamatakuliah} sudah presensi")
+            return
         }
+        if (prefs.isSubmitted(key)) {
+            showToast("Presensi ${item.namamatakuliah} sudah terkirim")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Presensi ${item.namamatakuliah}")
+            .setMessage("Kirim presensi sekarang untuk kelas ini? (ruang ${item.attendanceRoomId})")
+            .setPositiveButton("Ya, Kirim") { _, _ -> submitManualPresensi(item) }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
-    private fun requestExactAlarmPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
-            if (!alarmManager.canScheduleExactAlarms()) {
-                try {
-                    startActivity(
-                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                            data = Uri.parse("package:$packageName")
-                        }
-                    )
-                } catch (_: Exception) {
-                    // Device without that settings screen; fall back to inexact alarms.
+    private fun submitManualPresensi(item: ScheduleItem) {
+        showToast("Mengirim presensi...")
+        AttendanceSubmitter.submit(prefs, selectedDate, item) { result ->
+            result
+                .onSuccess { message ->
+                    showToast(message, long = true)
+                    loadScheduleFor(selectedDate, useCache = false, forceRefresh = true)
                 }
-            }
+                .onFailure { error -> showToast("Gagal: ${error.shortMessage()}", long = true) }
         }
     }
 }
