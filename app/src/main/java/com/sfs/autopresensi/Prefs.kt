@@ -10,37 +10,52 @@ class Prefs(context: Context) {
     private val sp = context.applicationContext
         .getSharedPreferences("sfs_auto_prefs", Context.MODE_PRIVATE)
 
+    private fun string(key: String): String = sp.getString(key, "") ?: ""
+    private fun putString(key: String, value: String) = sp.edit().putString(key, value).apply()
+
     var token: String
-        get() = sp.getString("token", "") ?: ""
-        set(value) = sp.edit().putString("token", value).apply()
+        get() = string("token")
+        set(value) = putString("token", value)
 
     var nim: String
-        get() = sp.getString("nim", "") ?: ""
-        set(value) = sp.edit().putString("nim", value).apply()
+        get() = string("nim")
+        set(value) = putString("nim", value)
 
     var nama: String
-        get() = sp.getString("nama", "") ?: ""
-        set(value) = sp.edit().putString("nama", value).apply()
+        get() = string("nama")
+        set(value) = putString("nama", value)
 
     var username: String
-        get() = sp.getString("username", "") ?: ""
-        set(value) = sp.edit().putString("username", value).apply()
+        get() = string("username")
+        set(value) = putString("username", value)
 
     var thnakademik: String
-        get() = sp.getString("thnakademik", "") ?: ""
-        set(value) = sp.edit().putString("thnakademik", value).apply()
+        get() = string("thnakademik")
+        set(value) = putString("thnakademik", value)
+
+    var fakultas: String
+        get() = string("fakultas")
+        set(value) = putString("fakultas", value)
+
+    var prodi: String
+        get() = string("prodi")
+        set(value) = putString("prodi", value)
+
+    var foto: String
+        get() = string("foto")
+        set(value) = putString("foto", value)
 
     var autoEnabled: Boolean
         get() = sp.getBoolean("auto_enabled", false)
         set(value) = sp.edit().putBoolean("auto_enabled", value).apply()
 
     var lastScheduleDate: String
-        get() = sp.getString("last_schedule_date", "") ?: ""
-        set(value) = sp.edit().putString("last_schedule_date", value).apply()
+        get() = string("last_schedule_date")
+        set(value) = putString("last_schedule_date", value)
 
     var lastScheduleJson: String
-        get() = sp.getString("last_schedule_json", "") ?: ""
-        set(value) = sp.edit().putString("last_schedule_json", value).apply()
+        get() = string("last_schedule_json")
+        set(value) = putString("last_schedule_json", value)
 
     var submittedKeys: Set<String>
         get() = sp.getStringSet("submitted_keys", emptySet())?.toSet() ?: emptySet()
@@ -54,22 +69,37 @@ class Prefs(context: Context) {
         submittedKeys = submittedKeys + key
     }
 
-    fun isSubmitted(key: String): Boolean = submittedKeys.contains(key)
+    fun isSubmitted(key: String): Boolean = key in submittedKeys
+
+    fun hasStoredScheduleFor(date: String): Boolean =
+        lastScheduleDate == date && lastScheduleJson.isNotBlank()
+
+    fun saveSession(session: LoginSession, username: String) {
+        sp.edit()
+            .putString("token", session.token)
+            .putString("nim", session.nim)
+            .putString("nama", session.nama)
+            .putString("thnakademik", session.thnakademik)
+            .putString("fakultas", session.fakultas)
+            .putString("prodi", session.prodi)
+            .putString("foto", session.foto)
+            .putString("username", username)
+            .apply()
+    }
 
     fun log(message: String) {
-        val fmt = SimpleDateFormat("dd-MM HH:mm:ss", Locale.US).apply {
+        val format = SimpleDateFormat("dd-MM HH:mm:ss", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("Asia/Jakarta")
         }
-        val entry = "${fmt.format(Date())}  $message"
-        val old = sp.getString("logs", "") ?: ""
-        val lines = (sequenceOf(entry) + old.lineSequence())
+        val entry = "${format.format(Date())}  $message"
+        val lines = (sequenceOf(entry) + logs().lineSequence())
             .filter { it.isNotBlank() }
             .take(120)
             .toList()
-        sp.edit().putString("logs", lines.joinToString("\n")).apply()
+        putString("logs", lines.joinToString("\n"))
     }
 
-    fun logs(): String = sp.getString("logs", "") ?: ""
+    fun logs(): String = string("logs")
 
     fun clearSession() {
         sp.edit()
@@ -78,6 +108,9 @@ class Prefs(context: Context) {
             .remove("nama")
             .remove("username")
             .remove("thnakademik")
+            .remove("fakultas")
+            .remove("prodi")
+            .remove("foto")
             .remove("last_schedule_json")
             .remove("last_schedule_date")
             .remove("scheduled_keys")

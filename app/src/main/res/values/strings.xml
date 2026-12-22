@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">SFS Auto Presensi</string>
+    <string name="app_name">Sister for Teknik</string>
+    <string name="app_version">Auto Presensi 1.0.0</string>
 </resources>

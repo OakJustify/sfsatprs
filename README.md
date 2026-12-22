@@ -14,6 +14,8 @@ Kotlin Android app that performs **schedule-based automatic attendance** against
 - Skips classes that are already attended (`waktukehadiran` non-empty) or already submitted.
 - Daily schedule refresh alarm at 00:02 + WorkManager 15-minute safety-net/refresh.
 - Reschedules alarms after reboot/app update (`BootReceiver`).
+- Reference-style blue UI: splash, login, home with profile card + menu grid + week strip + schedule
+  cards, Presensi tab with stylized campus map and auto-attendance controls, and Akun profile tab.
 - Shows today's schedule, permission state, and an in-app log.
 
 ## Build
@@ -32,9 +34,9 @@ Unit tests:
 
 ## Usage
 1. Install the APK and open the app.
-2. Grant notification permission and allow exact alarms ("Minta izin notifikasi & alarm tepat").
+2. Grant notification permission and allow exact alarms (Akun → "Izin Notifikasi & Alarm" or Presensi → "Minta Izin").
 3. Login with SISTER credentials.
-4. Turn on "Aktifkan auto presensi".
+4. Turn on "Auto Presensi" on the Presensi tab or Akun tab.
 5. Keep the app installed (battery optimization exemption recommended for reliable alarms).
 
 ## Notes / Limitations

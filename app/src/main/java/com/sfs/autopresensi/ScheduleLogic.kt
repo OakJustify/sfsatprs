@@ -11,33 +11,39 @@ import java.util.Locale
 object ScheduleLogic {
     val JAKARTA: ZoneId = ZoneId.of("Asia/Jakarta")
     private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val START_TIME_PATTERN = Regex("(\\d{1,2})[:.](\\d{2})")
 
     fun today(): String = LocalDate.now(JAKARTA).format(DateTimeFormatter.ISO_LOCAL_DATE)
 
     fun parseStartTime(jamperkuliahan: String): LocalTime? {
-        val cleaned = jamperkuliahan.replace("WIB", "", ignoreCase = true).trim()
-        val startPart = cleaned.split("-", limit = 2).firstOrNull()?.trim() ?: return null
-        val match = Regex("(\\d{1,2})[:.](\\d{2})").find(startPart) ?: return null
+        val startPart = jamperkuliahan
+            .replace("WIB", "", ignoreCase = true)
+            .trim()
+            .split("-", limit = 2)
+            .firstOrNull()
+            ?.trim()
+            ?: return null
+
+        val match = START_TIME_PATTERN.find(startPart) ?: return null
         val hour = match.groupValues[1].toIntOrNull() ?: return null
         val minute = match.groupValues[2].toIntOrNull() ?: return null
-        if (hour !in 0..23 || minute !in 0..59) return null
-        return LocalTime.of(hour, minute)
+        return if (hour in 0..23 && minute in 0..59) LocalTime.of(hour, minute) else null
     }
 
+    fun formatStartTime(jamperkuliahan: String): String =
+        parseStartTime(jamperkuliahan)?.format(TIME_FORMAT) ?: jamperkuliahan
+
     fun classKey(date: String, item: ScheduleItem): String {
-        val time = parseStartTime(item.jamperkuliahan)?.format(TIME_FORMAT)
-            ?: item.jamperkuliahan.trim()
         val classId = item.idkelas.ifBlank { item.ridkelas }
+        val time = parseStartTime(item.jamperkuliahan)?.format(TIME_FORMAT) ?: item.jamperkuliahan.trim()
         return "$date|$classId|${item.attendanceRoomId}|$time"
     }
 
     fun triggerAtMillis(date: String, item: ScheduleItem): Long? {
         val start = parseStartTime(item.jamperkuliahan) ?: return null
-        return try {
+        return runCatching {
             LocalDate.parse(date).atTime(start).atZone(JAKARTA).toInstant().toEpochMilli()
-        } catch (_: Exception) {
-            null
-        }
+        }.getOrNull()
     }
 
     fun toJson(items: List<ScheduleItem>): String {
@@ -48,27 +54,27 @@ object ScheduleLogic {
 
     fun fromJson(json: String): List<ScheduleItem> {
         if (json.isBlank()) return emptyList()
-        return try {
+        return runCatching {
             val array = JSONArray(json)
-            val result = ArrayList<ScheduleItem>(array.length())
-            for (i in 0 until array.length()) {
-                array.optJSONObject(i)?.let { result.add(ScheduleItem.fromJson(it)) }
-            }
-            result
-        } catch (_: Exception) {
-            emptyList()
-        }
+            (0 until array.length())
+                .mapNotNull { array.optJSONObject(it) }
+                .map { ScheduleItem.fromJson(it) }
+        }.getOrDefault(emptyList())
     }
 
-    fun displayLine(date: String, item: ScheduleItem, prefs: Prefs): String {
-        val start = parseStartTime(item.jamperkuliahan)?.format(TIME_FORMAT) ?: item.jamperkuliahan
-        val key = classKey(date, item)
-        val status = when {
-            item.attended -> "SUDAH PRESENSI"
-            prefs.isSubmitted(key) -> "TERKIRIM"
-            else -> "MENUNGGU"
-        }
-        val room = item.namaruang.ifBlank { item.attendanceRoomId }
-        return "• $start  ${item.namamatakuliah}\n  Kelas: ${item.namakelas}\n  Ruang: $room (id ${item.attendanceRoomId})\n  Status: $status"
+    fun sortedByStartTime(items: List<ScheduleItem>): List<ScheduleItem> =
+        items.sortedBy { parseStartTime(it.jamperkuliahan) ?: LocalTime.MAX }
+
+    fun shortDayName(dayOfWeek: java.time.DayOfWeek): String = when (dayOfWeek) {
+        java.time.DayOfWeek.MONDAY -> "Sen"
+        java.time.DayOfWeek.TUESDAY -> "Sel"
+        java.time.DayOfWeek.WEDNESDAY -> "Rab"
+        java.time.DayOfWeek.THURSDAY -> "Kam"
+        java.time.DayOfWeek.FRIDAY -> "Jum"
+        java.time.DayOfWeek.SATURDAY -> "Sab"
+        java.time.DayOfWeek.SUNDAY -> "Min"
     }
+
+    fun isPending(date: String, item: ScheduleItem, prefs: Prefs): Boolean =
+        !item.attended && !prefs.isSubmitted(classKey(date, item))
 }
