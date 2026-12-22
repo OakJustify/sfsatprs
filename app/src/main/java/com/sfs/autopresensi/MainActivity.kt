@@ -75,14 +75,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindMenu() {
         val entries = listOf(
-            MenuEntry("Kehadiran", R.drawable.ic_kehadiran, "kehadiran"),
+            MenuEntry("Presensi", R.drawable.ic_kehadiran, "presensi"),
             MenuEntry("Jadwal", R.drawable.ic_jadwal, "jadwal"),
-            MenuEntry("E-Learning", R.drawable.ic_elearning, "elearning"),
-            MenuEntry("Hasil Studi", R.drawable.ic_hasil_studi, "hasil"),
-            MenuEntry("Transkrip", R.drawable.ic_transkrip, "transkrip"),
-            MenuEntry("Cek Kuota", R.drawable.ic_cek_kuota, "kuota"),
-            MenuEntry("Event", R.drawable.ic_ormawa, "event"),
-            MenuEntry("More", R.drawable.ic_more, "more")
+            MenuEntry("Sinkron", R.drawable.ic_refresh, "sinkron"),
+            MenuEntry("Akun", R.drawable.ic_akun, "akun")
         )
         val rcMenu = findViewById<RecyclerView>(R.id.rc_menu)
         rcMenu.layoutManager = GridLayoutManager(this, 4)
@@ -92,9 +88,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun onMenuClick(entry: MenuEntry) {
         when (entry.action) {
-            "jadwal", "kehadiran" -> showTodaySchedule()
-            "more" -> startActivity(Intent(this, AkunActivity::class.java))
-            else -> showToast("${entry.label}: belum tersedia di mode auto presensi")
+            "presensi" -> startActivity(Intent(this, PresensiActivity::class.java))
+            "jadwal" -> showTodaySchedule()
+            "sinkron" -> loadScheduleFor(ScheduleLogic.today(), useCache = false, forceRefresh = true)
+            "akun" -> startActivity(Intent(this, AkunActivity::class.java))
         }
     }
 
@@ -224,7 +221,9 @@ class MainActivity : AppCompatActivity() {
     private fun loadScheduleFor(date: String, useCache: Boolean, forceRefresh: Boolean = false) {
         val today = ScheduleLogic.today()
         if (useCache && date == today && prefs.hasStoredScheduleFor(today)) {
-            showSchedule(ScheduleLogic.fromJson(prefs.lastScheduleJson))
+            val cached = ScheduleLogic.fromJson(prefs.lastScheduleJson)
+            scheduleTodayIfEnabled(date, cached)
+            showSchedule(cached)
             return
         }
         if (prefs.token.isBlank()) return
@@ -238,6 +237,7 @@ class MainActivity : AppCompatActivity() {
                     if (selectedDate == date) showSchedule(items)
                 }
                 .onFailure { error ->
+                    if (handleAuthError(prefs, error)) return@onFailure
                     if (selectedDate == date) {
                         tvLastSync.text = "Gagal memuat jadwal: ${error.shortMessage()}"
                     }
@@ -248,6 +248,10 @@ class MainActivity : AppCompatActivity() {
     private fun persistTodaySchedule(date: String, items: List<ScheduleItem>) {
         prefs.lastScheduleDate = date
         prefs.lastScheduleJson = ScheduleLogic.toJson(items)
+        scheduleTodayIfEnabled(date, items)
+    }
+
+    private fun scheduleTodayIfEnabled(date: String, items: List<ScheduleItem>) {
         if (!prefs.autoEnabled) return
         Scheduler.scheduleForToday(applicationContext, date, items)
         Scheduler.scheduleDailySync(applicationContext, date)
@@ -290,7 +294,11 @@ class MainActivity : AppCompatActivity() {
                     showToast(message, long = true)
                     loadScheduleFor(selectedDate, useCache = false, forceRefresh = true)
                 }
-                .onFailure { error -> showToast("Gagal: ${error.shortMessage()}", long = true) }
+                .onFailure { error ->
+                    if (!handleAuthError(prefs, error)) {
+                        showToast("Gagal: ${error.shortMessage()}", long = true)
+                    }
+                }
         }
     }
 }

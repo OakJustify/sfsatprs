@@ -47,8 +47,9 @@ object Scheduler {
             updateScheduling(context, prefs, date, items)
             "$SYNC_SUCCESS_PREFIX: ${items.size} kelas pada $date"
         } catch (e: Exception) {
+            if (handleAuthFailure(context, prefs, e)) return "Sesi login berakhir, silakan login ulang"
             val message = "Sinkron gagal: ${e.shortMessage()}"
-            prefs.log(message)
+            if (!quiet) prefs.log(message)
             message
         }
     }
@@ -151,6 +152,7 @@ object Scheduler {
         prefs.scheduledKeys = emptySet()
         cancelAlarm(context, REQUEST_DAILY_SYNC, ACTION_DAILY_SYNC)
         WorkManager.getInstance(context).cancelUniqueWork(AttendanceWorker.UNIQUE_PERIODIC)
+        WorkManager.getInstance(context).cancelAllWorkByTag(AttendanceWorker.TAG_ATTENDANCE_WORK)
     }
 
     fun ensurePeriodicSafetyNet(context: Context) {
@@ -172,6 +174,7 @@ object Scheduler {
         room: String
     ) {
         val request = OneTimeWorkRequestBuilder<AttendanceWorker>()
+            .addTag(AttendanceWorker.TAG_ATTENDANCE_WORK)
             .setInputData(
                 workDataOf(
                     AttendanceWorker.INPUT_KEY to key,

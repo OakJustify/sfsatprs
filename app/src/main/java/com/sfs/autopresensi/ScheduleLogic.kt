@@ -77,4 +77,27 @@ object ScheduleLogic {
 
     fun isPending(date: String, item: ScheduleItem, prefs: Prefs): Boolean =
         !item.attended && !prefs.isSubmitted(classKey(date, item))
+
+    fun findMatchingClass(
+        items: List<ScheduleItem>,
+        date: String,
+        key: String,
+        idkelas: String
+    ): ScheduleItem? {
+        val exact = items.firstOrNull { classKey(date, it) == key }
+        if (exact != null) return exact
+        if (idkelas.isBlank()) return null
+        val sameClass = items.filter { it.idkelas == idkelas || it.ridkelas == idkelas }
+        return sameClass.singleOrNull()
+    }
+
+    fun firstPendingClass(
+        items: List<ScheduleItem>,
+        date: String,
+        prefs: Prefs,
+        notBeforeMillis: Long
+    ): ScheduleItem? = sortedByStartTime(items).firstOrNull { item ->
+        isPending(date, item, prefs) &&
+            (triggerAtMillis(date, item) ?: Long.MAX_VALUE) >= notBeforeMillis
+    }
 }
