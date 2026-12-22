@@ -82,13 +82,16 @@ object ScheduleLogic {
         items: List<ScheduleItem>,
         date: String,
         key: String,
-        idkelas: String
+        idkelas: String,
+        room: String
     ): ScheduleItem? {
         val exact = items.firstOrNull { classKey(date, it) == key }
         if (exact != null) return exact
-        if (idkelas.isBlank()) return null
-        val sameClass = items.filter { it.idkelas == idkelas || it.ridkelas == idkelas }
-        return sameClass.singleOrNull()
+        if (idkelas.isBlank() || room.isBlank()) return null
+        val sameClassAndRoom = items.filter {
+            (it.idkelas == idkelas || it.ridkelas == idkelas) && it.attendanceRoomId == room
+        }
+        return sameClassAndRoom.singleOrNull()
     }
 
     fun firstPendingClass(
@@ -96,8 +99,16 @@ object ScheduleLogic {
         date: String,
         prefs: Prefs,
         notBeforeMillis: Long
+    ): ScheduleItem? = firstPendingClass(items, date, prefs.submittedKeys, notBeforeMillis)
+
+    fun firstPendingClass(
+        items: List<ScheduleItem>,
+        date: String,
+        submittedKeys: Set<String>,
+        notBeforeMillis: Long
     ): ScheduleItem? = sortedByStartTime(items).firstOrNull { item ->
-        isPending(date, item, prefs) &&
-            (triggerAtMillis(date, item) ?: Long.MAX_VALUE) >= notBeforeMillis
+        if (item.attended || classKey(date, item) in submittedKeys) return@firstOrNull false
+        val startAt = triggerAtMillis(date, item) ?: return@firstOrNull false
+        startAt >= notBeforeMillis
     }
 }

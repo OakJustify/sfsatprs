@@ -29,6 +29,9 @@ class AttendanceWorker(
         if (prefs.isSubmitted(key)) return skip(prefs, "Lewati presensi (sudah terkirim): $key")
 
         val date = inputData.getString(INPUT_DATE) ?: ScheduleLogic.today()
+        if (date != ScheduleLogic.today()) {
+            return skip(prefs, "Lewati presensi: jadwal sudah lewat ($date)")
+        }
         val idkelas = inputData.getString(INPUT_IDKELAS).orEmpty()
         val fallbackRoom = inputData.getString(INPUT_ROOM).orEmpty()
 
@@ -37,7 +40,7 @@ class AttendanceWorker(
             prefs.lastScheduleDate = date
             prefs.lastScheduleJson = ScheduleLogic.toJson(items)
 
-            val match = ScheduleLogic.findMatchingClass(items, date, key, idkelas)
+            val match = ScheduleLogic.findMatchingClass(items, date, key, idkelas, fallbackRoom)
             if (match == null) return skip(prefs, "Lewati presensi: kelas tidak ditemukan di jadwal ($idkelas)")
             if (match.attended) return skip(prefs, "Lewati presensi: sudah presensi (${match.namamatakuliah})")
 
@@ -69,8 +72,11 @@ class AttendanceWorker(
             notify(applicationContext, "Sesi berakhir", "Silakan login ulang")
             return Result.failure()
         }
-        prefs.log("Presensi gagal (${error.shortMessage()}); akan dicoba lagi")
-        if (runAttemptCount < MAX_ATTEMPTS) return Result.retry()
+        if (runAttemptCount < MAX_ATTEMPTS) {
+            prefs.log("Presensi gagal (${error.shortMessage()}); akan dicoba lagi")
+            return Result.retry()
+        }
+        prefs.log("Presensi gagal (${error.shortMessage()}); batas percobaan habis")
         notify(applicationContext, "SFS AutoPresensi Gagal", error.shortMessage())
         return Result.failure()
     }

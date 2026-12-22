@@ -99,12 +99,38 @@ class ScheduleLogicTest {
         val items = listOf(morning, afternoon)
 
         val morningKey = ScheduleLogic.classKey("2026-12-22", morning)
-        assertEquals(morning, ScheduleLogic.findMatchingClass(items, "2026-12-22", morningKey, "K1"))
+        assertEquals(morning, ScheduleLogic.findMatchingClass(items, "2026-12-22", morningKey, "K1", "R1"))
 
-        // Key no longer matches and two rows share the class id: refuse to guess.
-        assertNull(ScheduleLogic.findMatchingClass(items, "2026-12-22", "other-key", "K1"))
+        // Key no longer matches and the room does not match either: refuse to guess.
+        assertNull(ScheduleLogic.findMatchingClass(items, "2026-12-22", "other-key", "K1", "R3"))
 
-        // Single class id match is still accepted as fallback.
-        assertEquals(morning, ScheduleLogic.findMatchingClass(listOf(morning), "2026-12-22", "other-key", "K1"))
+        // Single class-id fallback must also match the room, otherwise it is rejected.
+        assertEquals(morning, ScheduleLogic.findMatchingClass(listOf(morning), "2026-12-22", "other-key", "K1", "R1"))
+        assertNull(ScheduleLogic.findMatchingClass(listOf(morning), "2026-12-22", "other-key", "K1", "R2"))
+    }
+
+    @Test
+    fun firstPendingClassSkipsPastMalformedAndSubmittedRows() {
+        val malformed = item(idkelas = "BAD", ridruang = "R9", jam = "TBA")
+        val past = item(idkelas = "K1", ridruang = "R1", jam = "07:30-09:10 WIB")
+        val next = item(idkelas = "K2", ridruang = "R2", jam = "13:00-14:40 WIB")
+        val date = "2026-12-22"
+        val now = ScheduleLogic.triggerAtMillis(date, past)!! + 20 * 60_000L
+
+        val result = ScheduleLogic.firstPendingClass(
+            items = listOf(malformed, past, next),
+            date = date,
+            submittedKeys = emptySet(),
+            notBeforeMillis = now - 15 * 60_000L
+        )
+        assertEquals("K2", result?.idkelas)
+        assertNull(
+            ScheduleLogic.firstPendingClass(
+                items = listOf(next),
+                date = date,
+                submittedKeys = setOf(ScheduleLogic.classKey(date, next)),
+                notBeforeMillis = 0L
+            )
+        )
     }
 }

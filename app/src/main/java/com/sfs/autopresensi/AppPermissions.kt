@@ -35,18 +35,24 @@ object AppPermissions {
         if (granted) "diizinkan" else deniedLabel
 
     fun request(activity: Activity) {
-        requestNotificationPermission(activity)
-        requestExactAlarmPermission(activity)
-    }
-
-    private fun requestNotificationPermission(activity: Activity) {
-        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        val needsNotification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !notificationGranted(activity)
-        if (!needsPermission) return
-        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+        if (needsNotification) {
+            activity.requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                NOTIFICATION_PERMISSION_REQUEST
+            )
+            return
+        }
+        openExactAlarmSettings(activity)
     }
 
-    private fun requestExactAlarmPermission(activity: Activity) {
+    /** Call from the activity after onRequestPermissionsResult to continue the permission flow. */
+    fun onPermissionResult(activity: Activity) {
+        openExactAlarmSettings(activity)
+    }
+
+    private fun openExactAlarmSettings(activity: Activity) {
         val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !exactAlarmGranted(activity)
         if (!needsPermission) return

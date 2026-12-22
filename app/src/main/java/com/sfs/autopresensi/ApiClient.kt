@@ -10,7 +10,7 @@ import java.util.Collections
 
 class ApiException(message: String, val httpCode: Int? = null) : Exception(message)
 
-fun Throwable.isAuthError(): Boolean = this is ApiException && httpCode in setOf(401, 403)
+fun Throwable.isAuthError(): Boolean = this is ApiException && httpCode == 401
 
 data class HttpResult(val code: Int, val body: String)
 
