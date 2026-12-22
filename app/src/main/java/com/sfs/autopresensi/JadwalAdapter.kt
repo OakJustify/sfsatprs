@@ -7,6 +7,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class JadwalAdapter(
@@ -49,11 +51,17 @@ class JadwalAdapter(
     }
 
     private fun bindCourse(holder: Holder, item: ScheduleItem) {
-        holder.tvHari.text = "Jadwal Kuliah"
+        holder.tvHari.text = dayLabel()
         holder.tvJam.text = item.jamperkuliahan
         holder.tvKelas.text = shortClassLabel(item.namakelas)
         holder.tvMatakuliah.text = item.namamatakuliah
         holder.tvJurnal.text = journalLabel(item.jurnal)
+    }
+
+    private fun dayLabel(): String {
+        val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "Jadwal Kuliah"
+        val format = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale("id", "ID"))
+        return parsed.format(format)
     }
 
     private fun bindRoom(holder: Holder, item: ScheduleItem) {
